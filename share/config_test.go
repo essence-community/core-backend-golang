@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"share"
+	"share/value"
 	"testing"
 
 	"github.com/go-playground/assert/v2"
@@ -14,12 +15,16 @@ func TestConfig(t *testing.T) {
 	config := share.GetConfig()
 
 	// Test the default values
-	val, ok := config.Get("key1")
+	var (
+		val value.Value
+		ok  bool
+	)
+	_, ok = config.Get("key1")
 	assert.Equal(t, false, ok)
 
 	// Test setting and getting values
 	config.Set("key1", "new_value")
-	val, ok = config.Get("key1")
+	val, _ = config.Get("key1")
 	assert.Equal(t, "new_value", val)
 
 	config.LoadYamlString(`
@@ -43,16 +48,16 @@ c:
 	config.LoadEnv("TEST_ENV_")
 	fmt.Println(config)
 
-	val, ok = config.Get("a.a")
+	val, _ = config.Get("a.a")
 	assert.Equal(t, 1, val)
-	val, ok = config.GetInt("b.b")
+	val, _ = config.GetInt("b.b")
 	assert.Equal(t, 2, val)
-	val, ok = config.GetInt("c.c")
+	val, _ = config.GetInt("c.c")
 	assert.Equal(t, 2, val)
-	val, ok = config.GetTable("a")
-	assert.Equal(t, "map[string]share.Value", fmt.Sprintf("%T", val))
-	val, ok = config.GetString("key")
+	val, _ = config.GetTable("a")
+	assert.Equal(t, "map[string]value.Value", fmt.Sprintf("%T", val))
+	val, _ = config.GetString("key")
 	assert.Equal(t, "test", val)
-	val, ok = config.GetInt("object.a")
+	val, _ = config.GetInt("object.a")
 	assert.Equal(t, 1, val)
 }

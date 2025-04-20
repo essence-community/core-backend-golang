@@ -1,18 +1,138 @@
 package db
 
+import (
+	"context"
+	"fmt"
+	"share"
+	"strings"
+	"sync"
+)
+
 type DBType int
 
+const (
+	PostgresType DBType = iota
+	OracleType
+)
+
+func (d DBType) String() string {
+	switch d {
+	case PostgresType:
+		return "Postgres"
+	case OracleType:
+		return "Oracle"
+	default:
+		return "Unknown"
+	}
+}
+
+func FromString(s string) DBType {
+	switch s {
+	case "postgres", "postgresql":
+		return PostgresType
+	case "oracle":
+		return OracleType
+	default:
+		return -1
+	}
+}
+
 type ResultConnection struct {
-	Result   chan interface{}
-	Metadata map[string]interface{}
+	Result   chan any
+	Metadata map[string]any
+}
+
+type OptionHandler struct {
+	IsStream bool
+}
+
+func NewOptionHandler() OptionHandler {
+	return OptionHandler{
+		IsStream: true,
+	}
 }
 
 type Connection interface {
-	GetType() string
+	GetType() DBType
 	StartTx() error
-	HandleResultWithQuery(Query) (ResultConnection, error)
+	HandleResultWithQuery(context.Context, Query, OptionHandler) (ResultConnection, error)
 	Commit() error
 	RollBack() error
 	Close() error
 	Release() error
+}
+
+type DataSource interface {
+	GetType() DBType
+	GetParam() *share.Config
+	GetConnection() (Connection, error)
+	Ping() bool
+	HandleResultWithQuery(context.Context, Query, OptionHandler) (ResultConnection, error)
+}
+
+type DataSourceManager struct {
+	sync.Mutex
+	sync.Once
+	dataSource map[string]DataSource
+}
+
+var globalDataSourceManager = DataSourceManager{
+	dataSource: make(map[string]DataSource),
+}
+
+func GetDataSourceManager() *DataSourceManager {
+	globalDataSourceManager.Lock()
+	defer globalDataSourceManager.Unlock()
+	return &globalDataSourceManager
+}
+
+func (d *DataSourceManager) GetDataSource(name string) (DataSource, error) {
+	d.Lock()
+	if ds, ok := d.dataSource[name]; ok {
+		d.Unlock()
+		return ds, nil
+	}
+	if arr, ok := share.GetConfig().GetConfigArray("dataSource"); ok {
+		for _, conf := range arr {
+			if disable, ok := conf.GetBool("disable"); ok && disable {
+				continue
+			}
+			if nameKey, ok := conf.GetString("name"); ok && strings.Compare(nameKey, name) == 0 {
+				if typeDBString, ok := conf.GetString("type"); ok {
+					d.Unlock()
+					return d.AddDataSource(name, FromString(typeDBString), conf)
+				}
+			}
+		}
+	}
+	return nil, fmt.Errorf("Not found data source %s", name)
+}
+
+func getPlugin(name string, typeDs DBType, param share.Config) (DataSource, error) {
+	// This function should be implemented to get the plugin based on the name and type
+	// For now, we will return nil and no error
+	switch typeDs {
+	case PostgresType:
+		// Initialize Postgres plugin
+		return NewPostgres(name, param)
+	case OracleType:
+		// Initialize Oracle plugin
+		return nil, nil
+	default:
+		return nil, nil
+	}
+}
+
+func (d *DataSourceManager) AddDataSource(name string, typeDs DBType, param share.Config) (DataSource, error) {
+	d.Lock()
+	defer d.Unlock()
+	if ds, ok := d.dataSource[name]; ok {
+		return ds, nil
+	}
+	ds, err := getPlugin(name, typeDs, param)
+	if err != nil {
+		return nil, err
+	}
+	d.dataSource[name] = ds
+	return ds, nil
 }

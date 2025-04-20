@@ -1,0 +1,7 @@
+server:
+  port: 8080
+  maxHeadersSize: 16KB
+  secret: MDE5NjRlZDQtMjc0NC03OGQxLWE5MjctOGFlMGY4YWMwOTY5
+  timeout:
+    read: 3h
+    write: 3h

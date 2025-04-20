@@ -1,6 +1,10 @@
 go 1.24.2
 
 use (
-	./server
+	./plugins/essence_context
+	./plugins/probe_context
+	./plugins/mock_context
+	./plugins/database_provider
 	./share
+	./ungate
 )

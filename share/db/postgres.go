@@ -1,0 +1,317 @@
+package db
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"mime/multipart"
+	"regexp"
+	"share"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lib/pq/oid"
+)
+
+type Postgres struct {
+	Pool   *pgxpool.Pool
+	dbType DBType
+	name   string
+	param  share.Config
+}
+
+// GetParam implements DataSource.
+func (p *Postgres) GetParam() *share.Config {
+	return &p.param
+}
+
+// Ping implements DataSource.
+// Subtle: this method shadows the method (Pool).Ping of Postgres.Pool.
+func (p *Postgres) Ping() bool {
+	if err := p.Pool.Ping(context.Background()); err != nil {
+		return false
+	}
+	return true
+}
+
+type PostgresConnection struct {
+	*pgxpool.Conn
+	tx     pgx.Tx
+	dbType DBType
+	name   string
+}
+
+var MATCH_PARAM = regexp.MustCompile(`(--.*?$)|(\/\*[\s\S]*?\*\/)|('[^']*?')|("[^"]*?")|(::?)([a-zA-Z0-9_]+)`)
+
+// Close implements Connection.
+func (p *PostgresConnection) Close() error {
+	return p.Release()
+}
+
+// Commit implements Connection.
+func (p *PostgresConnection) Commit() error {
+	if p.tx != nil {
+		tx := p.tx
+		p.tx = nil
+		return tx.Commit(context.Background())
+	}
+	return nil
+}
+
+// GetType implements Connection.
+func (p *PostgresConnection) GetType() DBType {
+	return p.dbType
+}
+
+// HandleResultWithQuery implements Connection.
+func (p *PostgresConnection) HandleResultWithQuery(context context.Context, query Query, option OptionHandler) (ResultConnection, error) {
+	conn := p.Conn.Conn()
+	if p.tx != nil {
+		conn = p.tx.Conn()
+	}
+	return handleResultWithQuery(context, conn, query, option)
+}
+
+// Release implements Connection.
+func (p *PostgresConnection) Release() error {
+	p.Conn.Release()
+	return nil
+}
+
+// RollBack implements Connection.
+func (p *PostgresConnection) RollBack() error {
+	if p.tx != nil {
+		tx := p.tx
+		p.tx = nil
+		return tx.Rollback(context.Background())
+	}
+	return nil
+}
+
+// StartTx implements Connection.
+func (p *PostgresConnection) StartTx() error {
+	tx, err := p.Conn.Begin(context.Background())
+	if err != nil {
+		return err
+	}
+	p.tx = tx
+	return nil
+}
+
+func (p *Postgres) Name() string {
+	return p.name
+}
+
+// GetConnection implements DataSource.
+func (p *Postgres) GetConnection() (Connection, error) {
+	conn, err := p.Pool.Acquire(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	return &PostgresConnection{
+		Conn:   conn,
+		dbType: p.dbType,
+		name:   p.name,
+	}, nil
+}
+
+// GetType implements DataSource.
+func (p *Postgres) GetType() DBType {
+	return p.dbType
+}
+
+// HandleResultWithQuery implements DataSource.
+func (p *Postgres) HandleResultWithQuery(context context.Context, query Query, option OptionHandler) (ResultConnection, error) {
+	conn, err := p.Pool.Acquire(context)
+	if err != nil {
+		return ResultConnection{
+			Result:   make(chan any),
+			Metadata: make(map[string]any),
+		}, err
+	}
+
+	return handleResultWithQuery(context, conn.Conn(), query, option)
+}
+
+func replaceQueryParam(query Query) (string, []any) {
+	arr := make([]any, 0)
+	res := query.GetBody()
+	param := make(map[string]any)
+	for key, val := range *query.GetInput() {
+		if strings.Contains(res, ":"+key) {
+			param[key] = val
+		}
+	}
+	for key := range *query.GetOutput() {
+		if strings.Contains(res, ":"+key) {
+			param[key] = ""
+		}
+	}
+
+	res = MATCH_PARAM.ReplaceAllStringFunc(res, func(s string) string {
+		if strings.HasPrefix(s, ":") && !strings.HasPrefix(s, "::") {
+			key := s[1:]
+			if val, ok := param[key]; ok {
+				switch value := val.(type) {
+				case multipart.FileHeader:
+					if file, err := value.Open(); err == nil {
+						var buf []byte
+						file.Read(buf)
+						arr = append(arr, buf)
+					} else {
+						arr = append(arr, "")
+					}
+				case *multipart.FileHeader:
+					if file, err := value.Open(); err == nil {
+						var buf []byte
+						file.Read(buf)
+						arr = append(arr, buf)
+					} else {
+						arr = append(arr, "")
+					}
+				case map[string]any:
+					if buf, err := json.Marshal(value); err == nil {
+						arr = append(arr, string(buf))
+					} else {
+						arr = append(arr, val)
+					}
+				case []any:
+					if buf, err := json.Marshal(value); err == nil {
+						arr = append(arr, string(buf))
+					} else {
+						arr = append(arr, val)
+					}
+				default:
+					arr = append(arr, val)
+				}
+
+			} else {
+				arr = append(arr, "")
+			}
+			return fmt.Sprintf("$%d", len(arr))
+		}
+		return s
+	})
+
+	return res, arr
+}
+
+func rowToMap(row pgx.Rows) (map[string]any, error) {
+	var value map[string]any
+	err := row.Scan((*mapRowScanner)(&value))
+	return value, err
+}
+
+type mapRowScanner map[string]any
+
+func (rs *mapRowScanner) ScanRow(rows pgx.Rows) error {
+	values, err := rows.Values()
+	if err != nil {
+		return err
+	}
+
+	*rs = make(mapRowScanner, len(values))
+	fields := rows.FieldDescriptions()
+
+	for i := range values {
+		desc := fields[i]
+		switch (oid.Oid)(desc.DataTypeOID) {
+		default:
+			(*rs)[string(desc.Name)] = values[i]
+		}
+
+	}
+
+	return nil
+}
+
+func handleResultWithQuery(context context.Context, conn *pgx.Conn, query Query, option OptionHandler) (ResultConnection, error) {
+	res := ResultConnection{
+		Result:   make(chan any),
+		Metadata: make(map[string]any),
+	}
+	queryStr, args := replaceQueryParam(query)
+
+	rows, err := conn.Query(context, queryStr, args...)
+
+	if err != nil {
+		return res, err
+	}
+
+	go func() {
+		for rows.Next() {
+			if val, err := rowToMap(rows); err == nil {
+				res.Result <- val
+			}
+		}
+		close(res.Result)
+	}()
+
+	return res, nil
+}
+
+func afterConnect(ctx context.Context, c *pgx.Conn) error {
+	c.TypeMap().RegisterType(&pgtype.Type{Name: "UUID", OID: pgtype.UUIDOID, Codec: pgtype.TextCodec{}})
+	return nil
+}
+
+func NewPostgresConfig(param share.Config) (config *pgxpool.Config, err error) {
+	if url, ok := param.GetString("url"); ok {
+		config, err = pgxpool.ParseConfig(url)
+		if err != nil {
+			return
+		}
+	} else {
+		err = fmt.Errorf("url not found")
+		return
+	}
+	if val, ok := param.GetInt("maxPool"); ok {
+		config.MaxConns = int32(val)
+	}
+	if val, ok := param.GetInt("minPool"); ok {
+		config.MinConns = int32(val)
+	}
+	if val, ok := param.GetString("username"); ok {
+		config.ConnConfig.User = val
+	}
+	if val, ok := param.GetString("password"); ok {
+		config.ConnConfig.Password = val
+	}
+	if val, ok := param.GetString("schema"); ok && !strings.Contains(val, "'") && !strings.Contains(val, ";") {
+		config.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
+			if err := afterConnect(ctx, c); err != nil {
+				return err
+			}
+			if _, err := c.Exec(context.Background(), fmt.Sprintf("set search_path = %s;", val)); err != nil {
+				return err
+			}
+			return nil
+		}
+	} else {
+		config.AfterConnect = afterConnect
+	}
+	return
+}
+
+func NewPostgres(name string, param share.Config) (DataSource, error) {
+	var (
+		config *pgxpool.Config
+		err    error
+	)
+	config, err = NewPostgresConfig(param)
+	if err != nil {
+		return nil, err
+	}
+	pool, err := pgxpool.NewWithConfig(context.Background(), config)
+	if err != nil {
+		return nil, err
+	}
+	return &Postgres{
+		Pool:   pool,
+		dbType: PostgresType,
+		name:   name,
+		param:  param,
+	}, nil
+}

@@ -2,7 +2,6 @@ package plugin
 
 import (
 	"share"
-	"share/db"
 )
 
 type DataPlugin interface {
@@ -10,23 +9,21 @@ type DataPlugin interface {
 	Init(reload bool) error
 	Destroy() error
 	BeforeInitQueryPerform(
-		context Context, query db.Query,
-	) (share.Result, error)
+		context *Context,
+	) share.ProcessError
 	AfterInitQueryPerform(
-		context Context, query db.Query,
-	) (share.Result, error)
+		context *Context,
+	) share.ProcessError
 	BeforeQueryExecutePerform(
-		context Context, query db.Query,
-	) (share.Result, error)
+		context *Context,
+	) (*share.Result, share.ProcessError)
 	AfterQueryExecutePerform(
-		context Context,
-		result share.Result,
-	) (share.Result, error)
-	BeforeSession(
-		context Context,
-	) (share.Result, error)
+		context *Context,
+		result *share.Result,
+	) (*share.Result, share.ProcessError)
+	BeforeSession(context *Context) (*share.Session, share.ProcessError)
 	HandleError(
-		context Context,
-		err error,
-	) (share.Result, error)
+		context *Context,
+		err share.ProcessError,
+	) (*share.Result, share.ProcessError)
 }

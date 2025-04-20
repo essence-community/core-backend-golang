@@ -20,12 +20,26 @@ import (
 )
 
 type Config struct {
-	sync.Mutex
-	sync.Once
-	cache map[string]value.Value
+	cache     map[string]value.Value
+	treeCache map[string]value.Value
 }
 
-var globalConfig = NewConfig()
+type GlobalConfig struct {
+	sync.Mutex
+	sync.Once
+	Config
+}
+
+var globalConfig = NewGlobalConfig()
+
+func NewGlobalConfig() GlobalConfig {
+	return GlobalConfig{
+		Config: Config{
+			cache:     make(map[string]value.Value),
+			treeCache: make(map[string]value.Value),
+		},
+	}
+}
 
 func NewConfig() Config {
 	return Config{
@@ -33,7 +47,7 @@ func NewConfig() Config {
 	}
 }
 
-func GetConfig() *Config {
+func GetConfig() *GlobalConfig {
 	globalConfig.Lock()
 	defer globalConfig.Unlock()
 	return &globalConfig
@@ -42,7 +56,7 @@ func GetConfig() *Config {
 func (c *Config) Get(key string) (value.Value, bool) {
 	if v, ok := c.cache[key]; ok {
 		if val, ok := v.(string); ok {
-			v = utils.Format(val, FlatConfigToValue(c, "", false), 0)
+			v = utils.Format(val, FlatConfigToValue(c, "", false, nil), 0)
 			if strings.HasPrefix(val, "{") && strings.HasSuffix(val, "}") {
 				if cache, err := utils.JsonToMap(val); err == nil {
 					v = cache
@@ -63,28 +77,43 @@ func (c *Config) Get(key string) (value.Value, bool) {
 		}
 	}
 	if isExists {
-		return FlatConfigToValue(c, key, true), true
+		return FlatConfigToValue(c, key, true, c.treeCache), true
 	}
 	return nil, false
 }
 
+func (c *Config) reloadCache() {
+	v := FlatConfigToValue(c, "", false, nil)
+	switch val := v.(type) {
+	case map[string]any:
+		newMap := make(map[string]value.Value)
+		for subK, subV := range val {
+			newMap[subK] = subV
+		}
+		c.treeCache = newMap
+	case map[string]value.Value:
+		c.treeCache = val
+	}
+}
+
 func (c *Config) Set(key string, value value.Value) {
-	c.Lock()
-	defer c.Unlock()
 	if _, ok := c.cache[key]; ok {
 		c.cache[key] = value
 	} else {
 		c.cache[key] = value
 	}
+	c.reloadCache()
 }
 
 func (c *Config) GetAll() map[string]value.Value {
 	return c.cache
 }
 
+func (c *Config) GetAllTree() map[string]value.Value {
+	return c.treeCache
+}
+
 func (c *Config) SetAll(cache map[string]value.Value) {
-	c.Lock()
-	defer c.Unlock()
 	for k, v := range cache {
 		if _, ok := c.cache[k]; ok {
 			c.cache[k] = v
@@ -92,6 +121,7 @@ func (c *Config) SetAll(cache map[string]value.Value) {
 			c.cache[k] = v
 		}
 	}
+	c.reloadCache()
 }
 
 func (c *Config) GetString(key string) (string, bool) {
@@ -111,11 +141,11 @@ func (c *Config) GetString(key string) (string, bool) {
 			}
 		case []byte:
 			return string(val), true
-		case map[string]value.Value, map[string]interface{}:
+		case map[string]value.Value, map[string]any:
 			if str, err := json.Marshal(val); err == nil {
 				return string(str), true
 			}
-		case []value.Value, []interface{}:
+		case []value.Value, []any:
 			if str, err := json.Marshal(val); err == nil {
 				return string(str), true
 			}
@@ -132,45 +162,74 @@ func (c *Config) GetString(key string) (string, bool) {
 	return "", false
 }
 
-func (c *Config) GetInt(key string) (int, bool) {
+func (c *Config) GetByte(key string) ([]byte, bool) {
 	if v, ok := c.Get(key); ok {
-		if str, ok := v.(string); ok {
-			if i, err := strconv.Atoi(str); err == nil {
-				return i, true
+		switch val := v.(type) {
+		case string:
+			return []byte(val), true
+		case int:
+			return []byte(strconv.Itoa(val)), true
+		case float64:
+			return []byte(strconv.FormatFloat(val, 'f', -1, 64)), true
+		case bool:
+			if val {
+				return []byte("true"), true
+			} else {
+				return []byte("false"), true
+			}
+		case []byte:
+			return val, true
+		case map[string]value.Value, map[string]any:
+			if str, err := json.Marshal(val); err == nil {
+				return str, true
+			}
+		case []value.Value, []any:
+			if str, err := json.Marshal(val); err == nil {
+				return str, true
+			}
+		case nil:
+			return []byte(""), true
+		default:
+			if str, err := json.Marshal(val); err == nil {
+				return str, true
+			} else {
+				return []byte(fmt.Sprint(val)), true
 			}
 		}
-		if i, ok := v.(int); ok {
-			return i, true
-		}
-		if i, ok := v.(float64); ok {
-			return int(i), true
+	}
+	return []byte{}, false
+}
+
+func (c *Config) GetInt(key string) (int, bool) {
+	if v, ok := c.Get(key); ok {
+		switch val := v.(type) {
+		case string:
+			if i, err := strconv.Atoi(val); err == nil {
+				return i, true
+			}
+		case int:
+			return val, true
+		case float64:
+			return int(val), true
 		}
 	}
 	return 0, false
 }
 func (c *Config) GetBool(key string) (bool, bool) {
 	if v, ok := c.Get(key); ok {
-		if str, ok := v.(string); ok {
-			if b, err := strconv.ParseBool(str); err == nil {
+		switch val := v.(type) {
+		case string:
+			if b, err := strconv.ParseBool(val); err == nil {
 				return b, true
 			}
-		}
-		if i, ok := v.(int); ok {
-			if i == 1 {
+		case int, float64:
+			if val == 1 {
 				return true, true
-			} else if i == 0 {
+			} else if val == 0 {
 				return false, true
 			}
-		}
-		if i, ok := v.(float64); ok {
-			if i == 1 {
-				return true, true
-			} else if i == 0 {
-				return false, true
-			}
-		}
-		if b, ok := v.(bool); ok {
-			return b, true
+		case bool:
+			return val, true
 		}
 	}
 	return false, false
@@ -178,18 +237,17 @@ func (c *Config) GetBool(key string) (bool, bool) {
 
 func (c *Config) GetTable(key string) (map[string]value.Value, bool) {
 	if v, ok := c.Get(key); ok {
-		if m, ok := v.(map[string]value.Value); ok {
-			return m, true
-		}
-		if m, ok := v.(map[string]interface{}); ok {
+		switch val := v.(type) {
+		case map[string]value.Value:
+			return val, true
+		case map[string]any:
 			res := make(map[string]value.Value)
-			for k, v := range m {
+			for k, v := range val {
 				res[k] = v
 			}
 			return res, true
-		}
-		if str, ok := v.(string); ok {
-			if m, err := utils.JsonToMap(str); err == nil {
+		case string:
+			if m, err := utils.JsonToMap(val); err == nil {
 				return m, true
 			}
 		}
@@ -199,26 +257,148 @@ func (c *Config) GetTable(key string) (map[string]value.Value, bool) {
 
 func (c *Config) GetArray(key string) ([]value.Value, bool) {
 	if v, ok := c.Get(key); ok {
-		if arr, ok := v.([]value.Value); ok {
-			return arr, true
-		}
-		if arr, ok := v.([]interface{}); ok {
+		switch val := v.(type) {
+		case []value.Value:
+			return val, true
+		case []any:
 			res := make([]value.Value, 0)
-			for _, v := range arr {
+			for _, v := range val {
 				res = append(res, v)
 			}
 			return res, true
-		}
-		if str, ok := v.(string); ok {
-			if arr, err := utils.JsonToArray(str); err == nil {
+		case string:
+			if arr, err := utils.JsonToArray(val); err == nil {
+				return arr, true
+			} else if m, err := utils.JsonToMap(val); err == nil {
+				arr := make([]value.Value, len(m))
+				i := 0
+				for _, subV := range m {
+					arr[i] = subV
+					i += 1
+				}
 				return arr, true
 			}
+		case map[string]any:
+			arr := make([]value.Value, len(val))
+			i := 0
+			for _, subV := range val {
+				arr[i] = subV
+				i += 1
+			}
+			return arr, true
+		case map[string]value.Value:
+			arr := make([]value.Value, len(val))
+			i := 0
+			for _, subV := range val {
+				arr[i] = subV
+				i += 1
+			}
+			return arr, true
 		}
 	}
 	return nil, false
 }
 
-func FlatConfigToValue(config *Config, key string, isModify bool) value.Value {
+func (c *Config) GetFloat(key string) (float64, bool) {
+	if v, ok := c.Get(key); ok {
+		switch val := v.(type) {
+		case string:
+			if i, err := strconv.ParseFloat(val, 64); err == nil {
+				return i, true
+			}
+		case int:
+			return float64(val), true
+		case float64:
+			return val, true
+		}
+	}
+	return 0, false
+}
+
+func (c *Config) GetStringArray(key string) ([]string, bool) {
+	if v, ok := c.Get(key); ok {
+		switch val := v.(type) {
+		case []string:
+			return val, true
+		case []any:
+			res := make([]string, 0)
+			for _, v := range val {
+				if str, ok := v.(string); ok {
+					res = append(res, str)
+				}
+			}
+			return res, true
+		case []value.Value:
+			res := make([]string, 0)
+			for _, v := range val {
+				if str, ok := v.(string); ok {
+					res = append(res, str)
+				}
+			}
+			return res, true
+		case string:
+			if strings.HasPrefix(val, "[") && strings.HasSuffix(val, "]") {
+				var result []string
+				if err := json.Unmarshal([]byte(val), &result); err == nil {
+					return result, true
+				}
+			}
+			arr := strings.Split(val, ",")
+			return arr, true
+		case map[string]any:
+			keys := make([]string, len(val))
+			i := 0
+			for key := range val {
+				keys[i] = key
+				i += 1
+			}
+			return keys, true
+		case map[string]value.Value:
+			keys := make([]string, len(val))
+			i := 0
+			for key := range val {
+				keys[i] = key
+				i += 1
+			}
+			return keys, true
+		}
+	}
+	return nil, false
+}
+
+func (c *Config) GetConfig(key string) (Config, bool) {
+	if v, ok := c.GetTable(key); ok {
+		conf := NewConfig()
+		FlatConfig(v, &conf, "")
+		conf.reloadCache()
+		return conf, true
+	}
+	return NewConfig(), false
+}
+
+func (c *Config) GetConfigArray(key string) ([]Config, bool) {
+	if v, ok := c.GetArray(key); ok {
+		res := make([]Config, 0)
+		for _, item := range v {
+			switch m := item.(type) {
+			case map[string]value.Value:
+				conf := NewConfig()
+				FlatConfig(m, &conf, "")
+				conf.reloadCache()
+				res = append(res, conf)
+			case map[string]any:
+				conf := NewConfig()
+				FlatConfig(m, &conf, "")
+				conf.reloadCache()
+				res = append(res, conf)
+			}
+		}
+		return res, true
+	}
+	return nil, false
+}
+
+func FlatConfigToValue(config *Config, key string, isModify bool, obj value.Value) value.Value {
 	allCache := config.cache
 	res := make(map[string]value.Value)
 	arr := make([]string, 0)
@@ -226,7 +406,7 @@ func FlatConfigToValue(config *Config, key string, isModify bool) value.Value {
 		if k == key {
 			if val, ok := v.(string); ok {
 				if isModify {
-					val = utils.Format(val, FlatConfigToValue(config, "", false), 0)
+					val = utils.Format(val, obj, 0)
 				}
 				if strings.HasPrefix(val, "{") && strings.HasSuffix(val, "}") {
 					if cache, err := utils.JsonToMap(val); err == nil {
@@ -245,7 +425,7 @@ func FlatConfigToValue(config *Config, key string, isModify bool) value.Value {
 			if strings.HasPrefix(nextKey, "[") {
 				subKey := nextKey[1:(strings.Index(nextKey, "]"))]
 				if _, ok := res[subKey]; !ok {
-					res[subKey] = FlatConfigToValue(config, key+"["+subKey+"]", isModify)
+					res[subKey] = FlatConfigToValue(config, key+"["+subKey+"]", isModify, obj)
 					arr = append(arr, subKey)
 				}
 			} else {
@@ -259,7 +439,7 @@ func FlatConfigToValue(config *Config, key string, isModify bool) value.Value {
 				} else if indexObj > -1 && indexArr > -1 {
 					subKey = subKey[:(utils.IfThenElseInt(indexObj < indexArr, indexObj, indexArr))]
 				}
-				res[subKey] = FlatConfigToValue(config, utils.IfThenElseString(key == "", subKey, key+"."+subKey), isModify)
+				res[subKey] = FlatConfigToValue(config, utils.IfThenElseString(key == "", subKey, key+"."+subKey), isModify, obj)
 			}
 		}
 	}
@@ -280,13 +460,13 @@ func FlatConfigToValue(config *Config, key string, isModify bool) value.Value {
 func FlatConfig(src value.Value, config *Config, k string) {
 	dest := config.cache
 	switch v := src.(type) {
-	case map[string]interface{}:
+	case map[string]any:
 		for subK, subV := range v {
 			FlatConfig(subV.(value.Value), config, utils.IfThenElseString(k == "", subK, k+"."+subK))
 		}
 	case map[string]value.Value:
 		for subK, subV := range v {
-			FlatConfig(subV.(value.Value), config, utils.IfThenElseString(k == "", subK, k+"."+subK))
+			FlatConfig(subV, config, utils.IfThenElseString(k == "", subK, k+"."+subK))
 		}
 	case map[string]string:
 		for subK, subV := range v {
@@ -376,7 +556,7 @@ func FlatConfig(src value.Value, config *Config, k string) {
 		for i, subV := range v {
 			FlatConfig(subV, config, utils.IfThenElseString(k == "", "["+fmt.Sprint(i)+"]", k+"["+fmt.Sprint(i)+"]"))
 		}
-	case []interface{}:
+	case []any:
 		if k != "" {
 			arr := make([]string, 0)
 			for key := range dest {
@@ -410,7 +590,7 @@ func FlatConfig(src value.Value, config *Config, k string) {
 			}
 		}
 		for i, subV := range v {
-			FlatConfig(subV.(value.Value), config, utils.IfThenElseString(k == "", "["+fmt.Sprint(i)+"]", k+"["+fmt.Sprint(i)+"]"))
+			FlatConfig(subV, config, utils.IfThenElseString(k == "", "["+fmt.Sprint(i)+"]", k+"["+fmt.Sprint(i)+"]"))
 		}
 	case string:
 		if strings.HasPrefix(v, "{") && strings.HasSuffix(v, "}") {
@@ -449,19 +629,16 @@ func (c *Config) LoadFile(path string) error {
 }
 
 func (c *Config) LoadYamlString(data string) error {
-	c.Lock()
-	defer c.Unlock()
 	cache := make(map[string]value.Value)
 	if err := yaml.Unmarshal([]byte(data), &cache); err != nil {
 		return err
 	}
 	FlatConfig(cache, c, "")
+	c.reloadCache()
 	return nil
 }
 
 func (c *Config) LoadYaml(path string) error {
-	c.Lock()
-	defer c.Unlock()
 	cache := make(map[string]value.Value)
 	f, err := os.Open(path)
 	if err != nil {
@@ -474,23 +651,21 @@ func (c *Config) LoadYaml(path string) error {
 		return err
 	}
 	FlatConfig(cache, c, "")
+	c.reloadCache()
 	return nil
 }
 
 func (c *Config) LoadTomlString(data string) error {
-	c.Lock()
-	defer c.Unlock()
 	cache := make(map[string]value.Value)
 	if err := toml.Unmarshal([]byte(data), &cache); err != nil {
 		return err
 	}
 	FlatConfig(cache, c, "")
+	c.reloadCache()
 	return nil
 }
 
 func (c *Config) LoadToml(path string) error {
-	c.Lock()
-	defer c.Unlock()
 	cache := make(map[string]value.Value)
 	f, err := os.Open(path)
 	if err != nil {
@@ -503,23 +678,21 @@ func (c *Config) LoadToml(path string) error {
 		return err
 	}
 	FlatConfig(cache, c, "")
+	c.reloadCache()
 	return nil
 }
 
 func (c *Config) LoadJsonString(data string) error {
-	c.Lock()
-	defer c.Unlock()
 	cache := make(map[string]value.Value)
 	if err := json.Unmarshal([]byte(data), &cache); err != nil {
 		return err
 	}
 	FlatConfig(cache, c, "")
+	c.reloadCache()
 	return nil
 }
 
 func (c *Config) LoadJSON(path string) error {
-	c.Lock()
-	defer c.Unlock()
 	cache := make(map[string]value.Value)
 	f, err := os.Open(path)
 	if err != nil {
@@ -532,12 +705,11 @@ func (c *Config) LoadJSON(path string) error {
 		return err
 	}
 	FlatConfig(cache, c, "")
+	c.reloadCache()
 	return nil
 }
 
 func (c *Config) LoadPropertiesString(data string) error {
-	c.Lock()
-	defer c.Unlock()
 	config := make(map[string]value.Value)
 	lines := strings.Split(data, "\n")
 	for _, line := range lines {
@@ -552,12 +724,11 @@ func (c *Config) LoadPropertiesString(data string) error {
 		}
 	}
 	FlatConfig(config, c, "")
+	c.reloadCache()
 	return nil
 }
 
 func (c *Config) LoadProperties(path string) error {
-	c.Lock()
-	defer c.Unlock()
 	config := make(map[string]value.Value)
 	file, err := os.Open(path)
 	if err != nil {
@@ -583,12 +754,11 @@ func (c *Config) LoadProperties(path string) error {
 		return err
 	}
 	FlatConfig(config, c, "")
+	c.reloadCache()
 	return nil
 }
 
 func (c *Config) LoadEnv(prefix string) error {
-	c.Lock()
-	defer c.Unlock()
 	cache := make(map[string]value.Value)
 	env := utils.Env()
 	for k, v := range env {
@@ -608,5 +778,6 @@ func (c *Config) LoadEnv(prefix string) error {
 	FlatConfig(cache, c, "")
 	c.cache["tmp"] = os.TempDir()
 	FlatConfig(env, c, "global.env")
+	c.reloadCache()
 	return nil
 }

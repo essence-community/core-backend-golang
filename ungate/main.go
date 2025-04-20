@@ -4,8 +4,10 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"share"
 	"strings"
+	"ungate/http"
 
 	_ "embed" // for embedding the YAML file
 )
@@ -18,11 +20,29 @@ var (
 
 	//go:embed resource/application.yaml
 	defaultConfig string
+	AppName       string = "Ungate"
+
+	//go:generate sh -c "printf %s $(date +%Y-%m-%dT%H:%M:%S) > DATE_BUILD"
+	//go:embed DATE_BUILD
+	DateBuild string
+
+	//go:generate sh -c "printf '0.0.1_%s' $(git rev-parse HEAD) > VERSION"
+	//go:embed VERSION
+	AppVersion string
 )
 
 func init_config() {
 	conf := share.GetConfig()
+	conf.Lock()
+	defer conf.Unlock()
 	conf.LoadYamlString(defaultConfig)
+	ex, err := os.Executable()
+	if err != nil {
+		panic(err)
+	}
+	exPath := filepath.Dir(ex)
+	conf.Set("plugin.dir", exPath+"/plugin")
+	conf.LoadEnv("UNGATE_")
 	if paths := os.Getenv("UNGATE_CONFIG_PATH"); paths != "" {
 		if strings.Contains(paths, ";") {
 			for _, path := range strings.Split(paths, ";") {
@@ -78,5 +98,10 @@ Options:
 	if cmdIsHelp {
 		flag.Usage()
 		os.Exit(0)
+	}
+	init_config()
+	err := http.Init()
+	if err != nil {
+		fmt.Print(err)
 	}
 }

@@ -1,0 +1,36 @@
+
+dataSource:
+  - name: core
+    type: postgresql
+    url: postgres://localhost:9021/core?sslmode=disable
+    username: s_su
+    password: s_su
+    schema: s_mt
+
+plugin:
+  provider:
+  - name: mock_database
+    plugin: database
+    parameter:
+      db:
+        dataSource: core
+  context:
+  - name: essence
+    path: /api
+    disable: true
+    plugin: essence
+    parameter:
+      db: 
+        dataSource: "core"
+  - name: probe
+    path: /probe/:path
+    disable: false
+    plugin: probe
+    parameter:
+      startupDataSource: 
+      - "core"
+  - name: mock
+    path: /mock
+    disable: false
+    plugin: mock
+    parameter: {}
