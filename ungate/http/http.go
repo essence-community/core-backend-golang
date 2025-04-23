@@ -10,6 +10,7 @@ import (
 	"ungate/http/ctrl"
 
 	"github.com/gin-gonic/gin"
+	"github.com/phuslu/log"
 )
 
 var Router *gin.Engine
@@ -35,6 +36,7 @@ func Init() error {
 		WriteTimeout:   utils.ParseDuration(write, time.Duration(3600000)),
 		MaxHeaderBytes: utils.ParseSize(size, 1<<20),
 	}
+	log.Info().Msgf("Run Server :%d", port)
 	if err := s.ListenAndServe(); err != nil {
 		return fmt.Errorf("failed to start server: %v", err)
 	}

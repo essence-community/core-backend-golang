@@ -293,11 +293,7 @@ FROM ` + i.userTable + ` t where t.ck_id = :id and t.ck_d_provider = :provider
 	if err != nil {
 		return nil, false
 	}
-	for {
-		val, okk := <-res.Result
-		if !okk {
-			break
-		}
+	for val := range res.Result {
 		if obj, okk := val["data"]; okk {
 			switch value := obj.(type) {
 			case map[string]any:

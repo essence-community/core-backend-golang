@@ -142,6 +142,7 @@ func (c *Context) InitQuery() {
 		for key, val := range c.Session.PrivateData {
 			(*c.Query.GetInput())[share.SESSION_PARAM_PRIVATE_PREFIX+key] = val
 		}
+		(*c.Query.GetInput())[share.SESSION_PARAM_PRIVATE_PREFIX+"session_id"] = c.SessionId
 	}
 	for key, val := range c.RequestHeaders {
 		if len(val) == 1 {

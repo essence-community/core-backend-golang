@@ -62,12 +62,7 @@ func HandleBreakResult(ctx *gin.Context, rctx *RouterContext, res *share.Result,
 	}
 	w.WriteHeader(context.ResponseCode)
 	w.(http.Flusher).Flush()
-	for {
-		val, ok := <-res.Result
-		if !ok {
-			w.(http.Flusher).Flush()
-			break
-		}
+	for val := range res.Result {
 		switch v := val.(type) {
 		case []byte:
 			w.Write(v)
@@ -181,31 +176,7 @@ func HandleSuccessJsonResult(ctx *gin.Context, rctx *RouterContext, res *share.R
 	w.WriteString(`{"success":true,"data":[`)
 	w.Write(buf)
 	w.(http.Flusher).Flush()
-	for {
-		val, ok := <-res.Result
-		if !ok {
-			metaData[share.TOTAL_KEY] = index
-			metaData[share.RESPONSE_TIME_KEY] = time.Since(context.StartRequest).String()
-			buf, err := json.Marshal(metaData)
-			if err != nil {
-				w.WriteString(`],"metaData":{"`)
-				w.WriteString(share.REQUEST_ID_KEY)
-				w.WriteString(`":"`)
-				w.WriteString(context.RequestID.String())
-				w.WriteString(`","`)
-				w.WriteString(share.RESPONSE_TIME_KEY)
-				w.WriteString(`":`)
-				w.WriteString(time.Since(context.StartRequest).String())
-				w.WriteString(`}}`)
-				w.(http.Flusher).Flush()
-				return nil
-			}
-			w.WriteString(`],"metaData":`)
-			w.Write(buf)
-			w.WriteString("}")
-			w.(http.Flusher).Flush()
-			break
-		}
+	for val := range res.Result {
 		buf, err := json.Marshal(handleValue(val, rctx))
 		if err != nil {
 			continue
@@ -215,6 +186,27 @@ func HandleSuccessJsonResult(ctx *gin.Context, rctx *RouterContext, res *share.R
 		w.Write(buf)
 		w.(http.Flusher).Flush()
 	}
+	metaData[share.TOTAL_KEY] = index
+	metaData[share.RESPONSE_TIME_KEY] = time.Since(context.StartRequest).String()
+	buf, err = json.Marshal(metaData)
+	if err != nil {
+		w.WriteString(`],"metaData":{"`)
+		w.WriteString(share.REQUEST_ID_KEY)
+		w.WriteString(`":"`)
+		w.WriteString(context.RequestID.String())
+		w.WriteString(`","`)
+		w.WriteString(share.RESPONSE_TIME_KEY)
+		w.WriteString(`":`)
+		w.WriteString(time.Since(context.StartRequest).String())
+		w.WriteString(`}}`)
+		w.(http.Flusher).Flush()
+		return nil
+	}
+	w.WriteString(`],"metaData":`)
+	w.Write(buf)
+	w.WriteString("}")
+	w.(http.Flusher).Flush()
+
 	return nil
 }
 

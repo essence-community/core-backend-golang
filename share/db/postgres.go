@@ -124,28 +124,29 @@ func (p *Postgres) GetType() DBType {
 
 // HandleResultWithQuery implements DataSource.
 func (p *Postgres) HandleResultWithQuery(context context.Context, query Query, option OptionHandler) (res ResultConnection, err error) {
+	res = NewResultConnection()
 	conn, e := p.Pool.Acquire(context)
+
 	if e != nil {
-		res = NewResultConnection()
 		res.AsyncReadResult()
 		err = e
-		return res, err
+		return
 	}
 
-	res, err = handleResultWithQuery(context, conn.Conn(), query, option)
-	if err != nil {
+	dsRes, e := handleResultWithQuery(context, conn.Conn(), query, option)
+	if e != nil {
+		err = e
 		conn.Release()
 		return
 	}
-	newRes := NewResultConnection()
+	res.Metadata = dsRes.Metadata
 	go func() {
-		for val := range res.Result {
-			newRes.Result <- val
+		for val := range dsRes.Result {
+			res.Result <- val
 		}
-		close(newRes.Result)
+		close(res.Result)
 		conn.Release()
 	}()
-	res = newRes
 	return
 }
 

@@ -45,6 +45,8 @@ func (s *SessionStore) CheckSession(context *plugin.Context) {
 			s.SessionStore.SaveSession(context.Session)
 		}()
 	}
+	(*context.Query.GetInput())[share.SESSION_PARAM_PRIVATE_PREFIX+"session"] = context.Session.SessionId.String() + "." + utils.CreateSign(context.Session.SessionId, s.SecretParam)
+	(*context.Query.GetInput())[share.SESSION_PARAM_PRIVATE_PREFIX+"cookie"] = context.Session.SessionId.String() + "." + utils.CreateSign(context.Session.SessionId, s.SecretCookie)
 }
 
 func (s *SessionStore) LoadSession(context *plugin.Context) error {
@@ -392,7 +394,7 @@ func NewContext(ctx *gin.Context, routerContext *RouterContext) (*plugin.Context
 	context.ContextPlugin = routerContext.ContextPlugin
 	context.Ctx = ctx.Request.Context()
 	context.Method = ctx.Request.Method
-	context.Params[share.REQUEST_REMOTE_ADDR_PARAM] = ctx.RemoteIP()
+	context.Params[share.REQUEST_REMOTE_ADDR_PARAM] = ctx.Request.RemoteAddr
 	context.Params[share.REQUEST_HOST_ADDR_PARAM] = ctx.Request.Host
 	context.RequestHeaders = ctx.Request.Header
 	context.SessionStore = routerContext.SessionStore.SessionStore
@@ -579,19 +581,20 @@ func HandleContext(ctx *gin.Context, rctx *RouterContext) (res *share.Result, co
 		return
 	}
 	for _, pl := range authPlugins {
-		context.Logger.Trace().Str("auth_provider", pl.Name()).Msgf("Run BeforeSessionInit")
+		context.Logger.Trace().Str("auth_provider", pl.Name()).Msg("Run BeforeSessionInit")
 		e := pl.BeforeSessionInit(context)
 		if e != nil {
 			err = e
 			return
 		}
 	}
+	context.Logger.Trace().Msg("Run LoadSession")
 	err = rctx.SessionStore.LoadSession(context)
 	if err != nil {
 		return
 	}
 	for _, pl := range authPlugins {
-		context.Logger.Trace().Str("auth_provider", pl.Name()).Msgf("Run AfterSessionInit")
+		context.Logger.Trace().Str("auth_provider", pl.Name()).Msg("Run AfterSessionInit")
 		e := pl.AfterSessionInit(context)
 		if e != nil {
 			err = e
@@ -620,6 +623,7 @@ func HandleContext(ctx *gin.Context, rctx *RouterContext) (res *share.Result, co
 		return
 	}
 	context.InitQuery()
+	context.Logger.Trace().Msg("Run InitContext Context")
 	res, err = rctx.ContextPlugin.InitContext(context)
 	if err != nil || (res != nil && res.Code == share.Break) {
 		return

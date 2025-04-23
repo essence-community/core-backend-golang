@@ -11,7 +11,7 @@ GOPLUGIN=$(GOBASE)/bin/plugin
 GOFILES=$(shell cd ungate; ls *.go)
 
 # Redirect error output to a file, so we can show it in development mode.
-STDERR=logs/.$(PROJECTNAME)-stderr.txt
+STDERR=$(GOBASE)/logs/.$(PROJECTNAME)-stderr.txt
 
 # PID file will keep the process id of the server
 PID=/tmp/.$(PROJECTNAME).pid
@@ -47,6 +47,7 @@ restart-server: stop-server start-server
 
 ## compile: Compile the binary.
 compile:
+	@-mkdir -p $(GOBASE)/logs
 	@-touch $(STDERR)
 	@-rm $(STDERR)
 	@-$(MAKE) -s go-compile 2> $(STDERR)
@@ -76,7 +77,7 @@ go-get:
 
 go-clean:
 	@echo "  >  Cleaning build cache"
-	@rm -rf $(GOBIN)
+	@rm -rf $(GOBIN); rm -rf $(GOBASE)/vendor; rm -rf $(GOBASE)/pkg
 	@cd $(GOPATHSERVER); GOBIN=$(GOBIN) go clean
 
 .PHONY: help

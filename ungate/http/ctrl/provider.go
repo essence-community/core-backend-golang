@@ -74,7 +74,7 @@ func HandleProvider(context *plugin.Context, rctx *RouterContext) (res *share.Re
 		res, err = HandleError(pls, context, err)
 		return
 	}
-	context.Logger.Trace().Msg("Run InitContext")
+	context.Logger.Trace().Msg("Run InitContext provider")
 	err = ppl.InitContext(context)
 	if err != nil {
 		res, err = HandleError(pls, context, err)
@@ -192,7 +192,7 @@ func HandleAuthProvider(context *plugin.Context, rctx *RouterContext, pl plugin.
 		res, err = HandleError(pls, context, err)
 		return
 	}
-	context.Logger.Trace().Msg("Run InitContext")
+	context.Logger.Trace().Msg("Run InitContext provider")
 	err = pl.InitContext(context)
 	if err != nil {
 		res, err = HandleError(pls, context, err)
