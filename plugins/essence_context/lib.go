@@ -49,6 +49,7 @@ type ContextPlugin struct {
 	name       string
 	param      share.Config
 	dataSource db.DataSource
+	isCache    bool
 }
 
 // Destroy implements plugin.ContextPlugin.

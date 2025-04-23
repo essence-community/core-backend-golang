@@ -1,6 +1,7 @@
 logs
 bin
 pkg
+vendor
 __debug*
 VERSION
 DATE_BUILD

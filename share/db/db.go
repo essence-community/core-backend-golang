@@ -43,12 +43,14 @@ type ResultConnection struct {
 }
 
 type OptionHandler struct {
-	IsStream bool
+	IsStream      bool
+	IsAutoRelease bool
 }
 
 func NewOptionHandler() OptionHandler {
 	return OptionHandler{
-		IsStream: true,
+		IsStream:      true,
+		IsAutoRelease: false,
 	}
 }
 
@@ -138,6 +140,13 @@ func (d *DataSourceManager) AddDataSource(name string, typeDs DBType, param shar
 	}
 	d.dataSource[name] = ds
 	return ds, nil
+}
+
+func NewResultConnection() ResultConnection {
+	return ResultConnection{
+		Result:   make(chan map[string]any),
+		Metadata: make(map[string]any),
+	}
 }
 
 func (r *ResultConnection) GetResultArray() (res []map[string]any) {

@@ -1,12 +1,12 @@
 go 1.24.2
 
 use (
-	./plugins/essence_context
-	./plugins/probe_context
-	./plugins/mock_context
 	./plugins/database_provider
+	./plugins/essence_context
 	./plugins/mock_auth_provider
+	./plugins/mock_context
 	./plugins/prepare_query_data
+	./plugins/probe_context
 	./share
 	./ungate
 )

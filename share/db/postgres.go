@@ -123,16 +123,30 @@ func (p *Postgres) GetType() DBType {
 }
 
 // HandleResultWithQuery implements DataSource.
-func (p *Postgres) HandleResultWithQuery(context context.Context, query Query, option OptionHandler) (ResultConnection, error) {
-	conn, err := p.Pool.Acquire(context)
-	if err != nil {
-		return ResultConnection{
-			Result:   make(chan map[string]any),
-			Metadata: make(map[string]any),
-		}, err
+func (p *Postgres) HandleResultWithQuery(context context.Context, query Query, option OptionHandler) (res ResultConnection, err error) {
+	conn, e := p.Pool.Acquire(context)
+	if e != nil {
+		res = NewResultConnection()
+		res.AsyncReadResult()
+		err = e
+		return res, err
 	}
 
-	return handleResultWithQuery(context, conn.Conn(), query, option)
+	res, err = handleResultWithQuery(context, conn.Conn(), query, option)
+	if err != nil {
+		conn.Release()
+		return
+	}
+	newRes := NewResultConnection()
+	go func() {
+		for val := range res.Result {
+			newRes.Result <- val
+		}
+		close(newRes.Result)
+		conn.Release()
+	}()
+	res = newRes
+	return
 }
 
 func replaceQueryParam(query Query) (string, []any) {
@@ -228,10 +242,7 @@ func (rs *mapRowScanner) ScanRow(rows pgx.Rows) error {
 }
 
 func handleResultWithQuery(context context.Context, conn *pgx.Conn, query Query, option OptionHandler) (ResultConnection, error) {
-	res := ResultConnection{
-		Result:   make(chan map[string]any),
-		Metadata: make(map[string]any),
-	}
+	res := NewResultConnection()
 	queryStr, args := replaceQueryParam(query)
 
 	rows, err := conn.Query(context, queryStr, args...)

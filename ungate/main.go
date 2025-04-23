@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"share"
 	"strings"
+	"ungate/constant"
 	"ungate/http"
 
 	_ "embed" // for embedding the YAML file
@@ -22,15 +23,6 @@ var (
 
 	//go:embed resource/application.yaml
 	defaultConfig string
-	AppName       string = "Ungate"
-
-	//go:generate -command sh -c "printf %s $(date +%Y-%m-%dT%H:%M:%S) > DATE_BUILD"
-	//go:embed DATE_BUILD
-	DateBuild string
-
-	//go:generate -command sh -c "printf '0.0.1_%s' $(git rev-parse --short=8 HEAD) > VERSION"
-	//go:embed VERSION
-	AppVersion string
 )
 
 func init_config() {
@@ -71,6 +63,9 @@ func init_config() {
 			conf.LoadFile(cmdConfigFile)
 		}
 	}
+	conf.Set("server.AppName", constant.AppName)
+	conf.Set("server.AppVersion", constant.AppVersion)
+
 }
 
 func main() {
@@ -94,7 +89,7 @@ Options:
 	}
 	flag.Parse()
 	if cmdIsVersion {
-		fmt.Printf("%v version: v%v\n", AppName, AppVersion)
+		fmt.Printf("%v version: v%v\n", constant.AppName, constant.AppVersion)
 		os.Exit(0)
 	}
 	if cmdIsHelp {
@@ -102,7 +97,7 @@ Options:
 		os.Exit(0)
 	}
 	init_config()
-	share.InitLogger(AppName, AppVersion)
+	share.InitLogger(constant.AppName, constant.AppVersion)
 	if cmdIsDebug {
 		log.DefaultLogger.SetLevel(log.DebugLevel)
 	}
