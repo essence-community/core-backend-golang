@@ -10,6 +10,8 @@ import (
 	"ungate/http"
 
 	_ "embed" // for embedding the YAML file
+
+	"github.com/phuslu/log"
 )
 
 var (
@@ -22,11 +24,11 @@ var (
 	defaultConfig string
 	AppName       string = "Ungate"
 
-	//go:generate sh -c "printf %s $(date +%Y-%m-%dT%H:%M:%S) > DATE_BUILD"
+	//go:generate -command sh -c "printf %s $(date +%Y-%m-%dT%H:%M:%S) > DATE_BUILD"
 	//go:embed DATE_BUILD
 	DateBuild string
 
-	//go:generate sh -c "printf '0.0.1_%s' $(git rev-parse HEAD) > VERSION"
+	//go:generate -command sh -c "printf '0.0.1_%s' $(git rev-parse --short=8 HEAD) > VERSION"
 	//go:embed VERSION
 	AppVersion string
 )
@@ -100,6 +102,10 @@ Options:
 		os.Exit(0)
 	}
 	init_config()
+	share.InitLogger(AppName, AppVersion)
+	if cmdIsDebug {
+		log.DefaultLogger.SetLevel(log.DebugLevel)
+	}
 	err := http.Init()
 	if err != nil {
 		fmt.Print(err)

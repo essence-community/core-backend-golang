@@ -64,6 +64,7 @@ go-compile: go-clean go-get go-build
 
 go-build:
 	@echo "  >  Building binary..."
+	@cd $(GOPATHSERVER); GOBIN=$(GOBIN) go generate
 	@cd $(GOPATHSERVER); GOBIN=$(GOBIN) go build -gcflags="all=-N -l" -o $(GOBIN)/$(PROJECTNAME) $(GOFILES)
 	@for path in $(shell ls $(GOPATHPLUGINS)) ; do \
         cd $(GOPATHPLUGINS)/$$path; GOBIN=$(GOPLUGIN) go build -buildmode=plugin -gcflags="all=-N -l" -o $(GOPLUGIN)/$$path.so $(ls *.go); \

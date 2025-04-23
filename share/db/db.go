@@ -38,7 +38,7 @@ func FromString(s string) DBType {
 }
 
 type ResultConnection struct {
-	Result   chan any
+	Result   chan map[string]any
 	Metadata map[string]any
 }
 
@@ -87,6 +87,9 @@ func GetDataSourceManager() *DataSourceManager {
 }
 
 func (d *DataSourceManager) GetDataSource(name string) (DataSource, error) {
+	if name == "" {
+		return nil, fmt.Errorf("%s", "Not found empty name data source")
+	}
 	d.Lock()
 	if ds, ok := d.dataSource[name]; ok {
 		d.Unlock()
@@ -135,4 +138,35 @@ func (d *DataSourceManager) AddDataSource(name string, typeDs DBType, param shar
 	}
 	d.dataSource[name] = ds
 	return ds, nil
+}
+
+func (r *ResultConnection) GetResultArray() (res []map[string]any) {
+	res = make([]map[string]any, 0)
+	for {
+		val, ok := <-r.Result
+		if !ok {
+			break
+		}
+		res = append(res, val)
+	}
+	return
+}
+
+func (r *ResultConnection) GetFirst() (first map[string]any, ok bool) {
+	first, ok = <-r.Result
+	if ok {
+		r.AsyncReadResult()
+	}
+	return
+}
+
+func (res *ResultConnection) AsyncReadResult() {
+	go func() {
+		for {
+			_, ok := <-res.Result
+			if !ok {
+				break
+			}
+		}
+	}()
 }

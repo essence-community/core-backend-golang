@@ -15,6 +15,7 @@ import (
 var Router *gin.Engine
 
 func Init() error {
+	gin.SetMode(gin.ReleaseMode)
 	Router = gin.New()
 	if err := ctrl.LoadRouterContext(Router); err != nil {
 		return err

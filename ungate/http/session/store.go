@@ -5,9 +5,11 @@ import (
 	"share/plugin"
 )
 
-func GetStore(plugin string, param share.Config) plugin.SessionStore {
+func GetStore(plugin string, param share.Config) (plugin.SessionStore, error) {
 	switch plugin {
+	case "database":
+		return NewDataBaseStore(param)
 	default:
-		return NewInMemoryStore()
+		return NewInMemoryStore(), nil
 	}
 }

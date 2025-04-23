@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"share"
+	"share/error_gate"
 	"share/plugin"
 	"share/utils"
 	"sort"
@@ -19,6 +20,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
+	"github.com/phuslu/log"
 )
 
 type SessionStore struct {
@@ -26,6 +28,23 @@ type SessionStore struct {
 	SecretCookie []byte
 	SecretParam  []byte
 	CookieName   string
+	Cookie       *http.Cookie
+}
+
+var DURATION = time.Minute * 15
+
+func (s *SessionStore) CheckSession(context *plugin.Context) {
+	if context.Session == nil {
+		return
+	}
+
+	if time.Now().Add(DURATION).After(context.Session.Expire) {
+		context.Session.Expire = time.Now().Add(context.Session.Duration)
+		context.Session.IsNew = true
+		go func() {
+			s.SessionStore.SaveSession(context.Session)
+		}()
+	}
 }
 
 func (s *SessionStore) LoadSession(context *plugin.Context) error {
@@ -65,7 +84,7 @@ func (s *SessionStore) LoadSession(context *plugin.Context) error {
 	if obj, ok := context.Params["session"]; ok {
 		if str, ok := (obj).(string); ok {
 			sess := strings.Split(str, ".")
-			if idParam, err := uuid.Parse(sess[0]); err != nil {
+			if idParam, err := uuid.Parse(sess[0]); err == nil {
 				if utils.ValidSession(idParam, sess[1], s.SecretParam) &&
 					(!isCookie || session.SessionId == idParam) {
 					isParam = true
@@ -77,7 +96,7 @@ func (s *SessionStore) LoadSession(context *plugin.Context) error {
 	if headers, ok := context.RequestHeaders["Ungate-Session"]; ok && (!isParam || !isCookie) {
 		for _, header := range headers {
 			sess := strings.Split(header, ".")
-			if idParam, err := uuid.Parse(sess[0]); err != nil {
+			if idParam, err := uuid.Parse(sess[0]); err == nil {
 				if utils.ValidSession(idParam, sess[1], s.SecretParam) &&
 					(!isCookie || session.SessionId == idParam) {
 					isParam = true
@@ -126,6 +145,8 @@ type RouterContext struct {
 	AuthProvider  []AuthProvider
 	TimeZone      *time.Location
 	DateFormat    string
+	HiddenParam   []string
+	SkipAccessLog bool
 }
 
 func readBodyToByte(body io.Reader, maxPostSize int64) (data []byte, err error) {
@@ -213,18 +234,62 @@ func LoadRouterContext(router *gin.Engine) error {
 				store.SecretCookie = append(secret, []byte("_cookie")...)
 				store.SecretParam = append(secret, []byte("_param")...)
 			}
-			if sessConf, ok := conf.GetConfig("sessionStore"); ok {
-				if secret, ok := sessConf.GetByte("secret"); ok {
-					store.SecretCookie = append(secret, []byte("_cookie")...)
-					store.SecretParam = append(secret, []byte("_param")...)
-				}
-				if cookieName, ok := sessConf.GetString("cookieName"); ok {
-					store.CookieName = cookieName
-				}
-				if pl, ok := sessConf.GetString("plugin"); ok {
-					store.SessionStore = session.GetStore(pl, sessConf)
+			sessConf, _ := conf.GetConfig("sessionStore")
+			cookieParam, _ := sessConf.GetConfig("cookie")
+			if cookieName, ok := cookieParam.GetString("name"); ok {
+				store.CookieName = cookieName
+			}
+			cookie := http.Cookie{
+				Name:     store.CookieName,
+				Value:    "",
+				Expires:  time.Now(),
+				Secure:   false,
+				HttpOnly: true,
+			}
+			if val, ok := cookieParam.GetInt("maxAge"); ok {
+				cookie.MaxAge = val
+			}
+			if val, ok := cookieParam.GetBool("secure"); ok {
+				cookie.Secure = val
+			}
+			if val, ok := cookieParam.GetBool("httpOnly"); ok {
+				cookie.HttpOnly = val
+			}
+			if val, ok := cookieParam.GetBool("partitioned"); ok {
+				cookie.Partitioned = val
+			}
+			if val, ok := cookieParam.GetString("domain"); ok {
+				cookie.Domain = val
+			}
+			if val, ok := cookieParam.GetString("path"); ok {
+				cookie.Path = val
+			}
+			if val, ok := cookieParam.GetString("sameSite"); ok {
+				switch strings.ToUpper(val) {
+				case "NONE":
+					cookie.SameSite = http.SameSiteNoneMode
+				case "LAX":
+					cookie.SameSite = http.SameSiteLaxMode
+				case "STRICT":
+					cookie.SameSite = http.SameSiteStrictMode
+				default:
+					cookie.SameSite = http.SameSiteDefaultMode
 				}
 			}
+			store.Cookie = &cookie
+
+			if secret, ok := sessConf.GetByte("secret"); ok {
+				store.SecretCookie = append(secret, []byte("_cookie_"+store.CookieName)...)
+				store.SecretParam = append(secret, []byte("_param_"+store.CookieName)...)
+			}
+
+			if pl, ok := sessConf.GetString("plugin"); ok {
+				store.SessionStore, err = session.GetStore(pl, sessConf)
+				if err != nil {
+					return err
+				}
+			}
+
 			authProviders := make([]AuthProvider, 0)
 			index := 1
 			if arrData, ok := gConf.GetConfigArray("plugin.provider"); ok {
@@ -276,6 +341,14 @@ func LoadRouterContext(router *gin.Engine) error {
 				AuthProvider:  authProviders,
 				TimeZone:      share.TIMEZONE_LOCATION,
 				DateFormat:    share.JSON_DATE_FORMAT_DEFAULT,
+				HiddenParam:   share.HIDDEN_PARAM,
+				SkipAccessLog: false,
+			}
+			if val, ok := conf.GetBool("skipAccessLog"); ok {
+				rctx.SkipAccessLog = val
+			}
+			if val, ok := conf.GetStringArray("hiddenParam"); ok {
+				rctx.HiddenParam = val
 			}
 			if val, ok := conf.GetString("maxPostSize"); ok {
 				rctx.MaxPostSize = int64(utils.ParseSize(val, 10<<20))
@@ -289,8 +362,15 @@ func LoadRouterContext(router *gin.Engine) error {
 			router.Any(path, func(ctx *gin.Context) {
 				res, context, err := HandleContext(ctx, &rctx)
 				if err != nil {
-					r := share.NewProcessError(500, err.Error())
-					res = r.GetResult()
+					if e, ok := err.(share.ProcessError); ok {
+						res = e.GetResult()
+					} else {
+						r := share.NewProcessError(500, err.Error())
+						res = r.GetResult()
+					}
+					if conn := context.Query.GetConnection(); conn != nil {
+						(*conn).RollBack()
+					}
 				}
 
 				err = HandleResult(ctx, &rctx, res, context)
@@ -316,6 +396,9 @@ func NewContext(ctx *gin.Context, routerContext *RouterContext) (*plugin.Context
 	context.Params[share.REQUEST_HOST_ADDR_PARAM] = ctx.Request.Host
 	context.RequestHeaders = ctx.Request.Header
 	context.SessionStore = routerContext.SessionStore.SessionStore
+	context.TimeZone = routerContext.TimeZone
+	context.DateFormat = routerContext.DateFormat
+	context.Logger.Context = log.NewContext(nil).Context(context.Logger.Context).Str("context_plugin", routerContext.ContextPlugin.Name()).Value()
 	for key, val := range ctx.Request.URL.Query() {
 		if len(val) == 1 {
 			context.Params[key] = val[0]
@@ -452,6 +535,39 @@ func getAuthPlugins(context *plugin.Context, rctx *RouterContext) (res []plugin.
 	return
 }
 
+func accessLog(context *plugin.Context, rctx *RouterContext) {
+	if rctx.SkipAccessLog {
+		return
+	}
+	sessionId := ""
+	if context.Session != nil {
+		sessionId = "," + context.Session.SessionId.String()
+	}
+	if context.Logger.Level == log.TraceLevel {
+		conf := share.NewConfig()
+		conf.LoadMap(context.Params)
+		for _, key := range rctx.HiddenParam {
+			if _, ok := conf.Get(key); ok {
+				conf.Set(key, "***")
+			}
+		}
+
+		context.Logger.Info().Msgf(
+			"%s(%s,%s,%s%s)",
+			context.Method,
+			context.Action.String(),
+			context.QueryName,
+			conf.GetAllTreeJson(),
+			sessionId)
+	} else {
+		context.Logger.Info().Msgf("%s(%s,%s%s)",
+			context.Method,
+			context.Action.String(),
+			context.QueryName,
+			sessionId)
+	}
+}
+
 func HandleContext(ctx *gin.Context, rctx *RouterContext) (res *share.Result, context *plugin.Context, err error) {
 	context, err = NewContext(ctx, rctx)
 	if err != nil {
@@ -463,6 +579,7 @@ func HandleContext(ctx *gin.Context, rctx *RouterContext) (res *share.Result, co
 		return
 	}
 	for _, pl := range authPlugins {
+		context.Logger.Trace().Str("auth_provider", pl.Name()).Msgf("Run BeforeSessionInit")
 		e := pl.BeforeSessionInit(context)
 		if e != nil {
 			err = e
@@ -474,15 +591,41 @@ func HandleContext(ctx *gin.Context, rctx *RouterContext) (res *share.Result, co
 		return
 	}
 	for _, pl := range authPlugins {
+		context.Logger.Trace().Str("auth_provider", pl.Name()).Msgf("Run AfterSessionInit")
 		e := pl.AfterSessionInit(context)
 		if e != nil {
 			err = e
 			return
 		}
 	}
+	rctx.SessionStore.CheckSession(context)
+	accessLog(context, rctx)
+	switch strings.ToLower(context.QueryName) {
+	case share.QUERY_GETSESSIONDATA:
+		var r share.Result
+		if context.Session != nil {
+			r = share.NewSingleResultWithCodeAndData(share.Success, context.Session.Answer(false, rctx.SessionStore.SecretParam))
+		} else {
+			r = share.NewSingleResultWithCodeAndData(share.Success, nil)
+		}
+		res = &r
+		return
+	case share.QUERY_LOGOUT:
+		r := share.NewSingleResultWithCodeAndData(share.Success, nil)
+		res = &r
+		if context.Session != nil {
+			context.Session.Expire = time.Now()
+			context.Session.IsNew = true
+		}
+		return
+	}
 	context.InitQuery()
 	res, err = rctx.ContextPlugin.InitContext(context)
 	if err != nil || (res != nil && res.Code == share.Break) {
+		return
+	}
+	if context.Action == plugin.AuthAction && context.Method != "POST" {
+		err = error_gate.REQUIRED_POST
 		return
 	}
 	if res == nil {

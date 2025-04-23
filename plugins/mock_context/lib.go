@@ -110,6 +110,8 @@ func (c *ContextPlugin) InitContext(context *plugin.Context) (*share.Result, sha
 			res.Result <- share.NewGateError(500, "Test error")
 			close(res.Result)
 		}()
+	case "fault":
+		return nil, share.NewProcessError(999, "Test error")
 	case "db_single":
 		context.ProviderName = "mock_database"
 		context.Action = plugin.SingleAction
@@ -119,6 +121,27 @@ func (c *ContextPlugin) InitContext(context *plugin.Context) (*share.Result, sha
 		context.ProviderName = "mock_database"
 		context.Action = plugin.StreamAction
 		context.Query.SetBody("select * from t_query")
+		return nil, nil
+	case "db_prepare_query":
+		context.ProviderName = "mock_database"
+		context.Action = plugin.StreamAction
+		context.Query.SetBody(`
+select count(1) over() as jn_total_cnt, t.* 
+from ( select * from t_query q
+where &FILTER
+/*##filter.ck_id*/
+and q.ck_id = :json::jsonb#>>'{filter,ck_id}'
+/*filter.ck_id##*/
+order by &SORT
+	) t
+offset &OFFSET rows
+ fetch first &FETCH rows only
+`)
+		return nil, nil
+	case "mock_auth":
+		context.ProviderName = "mock_auth"
+		context.Action = plugin.AuthAction
+		context.Query.SetBody("")
 		return nil, nil
 	default:
 		go func() {

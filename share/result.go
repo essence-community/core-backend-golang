@@ -30,6 +30,32 @@ func NewResultWithCode(code ResultType) Result {
 	}
 }
 
+func NewSingleResultWithCodeAndData(code ResultType, data any) Result {
+	res := NewResultWithCode(code)
+	if data == nil {
+		go func() {
+			close(res.Result)
+		}()
+	} else {
+		go func() {
+			res.Result <- data
+			close(res.Result)
+		}()
+	}
+	return res
+}
+
+func NewArrayResultWithCodeAndData(code ResultType, data []any) Result {
+	res := NewResultWithCode(code)
+	go func() {
+		for _, val := range data {
+			res.Result <- val
+		}
+		close(res.Result)
+	}()
+	return res
+}
+
 func ReadResult(res *Result) {
 	go func() {
 		for {

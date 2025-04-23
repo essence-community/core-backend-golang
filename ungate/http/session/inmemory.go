@@ -40,7 +40,7 @@ func (i *InMemoryStore) DeleteSession(sessionId uuid.UUID) bool {
 }
 
 // CreateSession implements plugin.SessionStore.
-func (i *InMemoryStore) CreateSession(id string, provider string, expire time.Time, data map[string]any) (session *share.Session, ok bool) {
+func (i *InMemoryStore) CreateSession(id string, provider string, duration time.Duration, data map[string]any) (session *share.Session, ok bool) {
 	i.Lock()
 	defer i.Unlock()
 	sess := share.NewSession()
@@ -48,7 +48,8 @@ func (i *InMemoryStore) CreateSession(id string, provider string, expire time.Ti
 	sess.Provider = provider
 	sess.Data = data
 	sess.IsNew = true
-	sess.Expire = expire
+	sess.Expire = time.Now().Add(duration)
+	sess.Duration = duration
 	i.session[sess.SessionId] = &sess
 	return &sess, true
 }
@@ -112,6 +113,7 @@ func (i *InMemoryStore) LoadSession(sessionId uuid.UUID) (session *share.Session
 		session = nil
 		return
 	}
+	session.IsNew = false
 	return
 }
 
@@ -163,9 +165,32 @@ func (i *InMemoryStore) SaveUser(id string, provider string, login string, data 
 }
 
 func NewInMemoryStore() plugin.SessionStore {
-	return &InMemoryStore{
+	res := InMemoryStore{
 		session: make(map[uuid.UUID]*share.Session),
 		users:   make(map[string]User),
 		cache:   make(map[string]map[string]any),
 	}
+
+	go func() {
+		wait := time.Second * 5
+		for now := range time.Tick(wait) {
+			needDelete := make(uuid.UUIDs, 0)
+			res.RLock()
+			for k, s := range res.session {
+				if now.After(s.Expire) {
+					needDelete = append(needDelete, k)
+				}
+			}
+			res.RUnlock()
+			if len(needDelete) > 0 {
+				res.Lock()
+				for _, k := range needDelete {
+					delete(res.session, k)
+				}
+				res.Unlock()
+			}
+		}
+	}()
+
+	return &res
 }

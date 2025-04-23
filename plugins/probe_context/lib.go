@@ -71,7 +71,6 @@ func (c *ContextPlugin) Init(reload bool) error {
 
 // InitContext implements plugin.ContextPlugin.
 func (c *ContextPlugin) InitContext(context *plugin.Context) (*share.Result, share.ProcessError) {
-	res := share.NewResultWithCode(share.Break)
 	textproto.MIMEHeader(context.ResponseHeaders).Set(share.HEADER_NAME_CONTENT_TYPE, "text/plain")
 	resultString := ""
 	if path, ok := context.Params["path"]; ok {
@@ -123,10 +122,7 @@ func (c *ContextPlugin) InitContext(context *plugin.Context) (*share.Result, sha
 		context.ResponseCode = 500
 		resultString = "unimplemented"
 	}
-	go func() {
-		res.Result <- resultString
-		close(res.Result)
-	}()
+	res := share.NewSingleResultWithCodeAndData(share.Break, resultString)
 
 	return &res, nil
 }

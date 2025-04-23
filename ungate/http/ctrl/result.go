@@ -16,34 +16,41 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func HandleResult(ctx *gin.Context, rctx *RouterContext, res *share.Result, context *plugin.Context) error {
+func HandleResult(ctx *gin.Context, rctx *RouterContext, res *share.Result, context *plugin.Context) (err error) {
 	newRes := res
 	if conn := context.Query.GetConnection(); conn != nil {
 		r := share.NewResultWithCode(res.Code)
 		newRes = &r
 		go func() {
-			for {
-				val, ok := <-res.Result
-				if !ok {
-					close(r.Result)
-					(*conn).Commit()
-					break
-				}
+			for val := range res.Result {
 				r.Result <- val
 			}
+			close(r.Result)
+			(*conn).Commit()
+			(*conn).Release()
 		}()
+	}
+	if context.Session != nil && context.Session.IsNew {
+		context.ResponseHeaders.Add(
+			share.HEADER_NAME_SET_COOKIE,
+			context.Session.CreateCookie(rctx.SessionStore.Cookie, rctx.SessionStore.SecretCookie).String(),
+		)
 	}
 	switch newRes.Code {
 	case share.Break:
-		return HandleBreakResult(ctx, rctx, newRes, context)
+		err = HandleBreakResult(ctx, rctx, newRes, context)
 	case share.Success:
-		return HandleSuccessResult(ctx, rctx, newRes, context)
+		err = HandleSuccessResult(ctx, rctx, newRes, context)
 	case share.Error:
-		return HandleErrorResult(ctx, rctx, newRes, context)
+		err = HandleErrorResult(ctx, rctx, newRes, context)
 	default:
-		return fmt.Errorf("%v", "Not Found")
+		err = fmt.Errorf("%v", "Not Found")
+	}
+	if !rctx.SkipAccessLog {
+		context.Logger.Info().Msgf("execute %s", time.Since(context.StartRequest).String())
 	}
 
+	return
 }
 
 func HandleBreakResult(ctx *gin.Context, rctx *RouterContext, res *share.Result, context *plugin.Context) error {
@@ -72,7 +79,14 @@ func HandleBreakResult(ctx *gin.Context, rctx *RouterContext, res *share.Result,
 	return nil
 }
 
-func jsonErrorResult(err error, context *plugin.Context, metaData map[string]any, code int) []byte {
+func jsonErrorResult(err error, context *plugin.Context, metaData map[string]any) []byte {
+	code := 500
+	switch val := err.(type) {
+	case *share.GateError:
+		code = val.Code
+	case share.ProcessError:
+		code = val.GetCode()
+	}
 	merr := make(map[string]any)
 	merr["success"] = false
 	merr["err_code"] = code
@@ -145,7 +159,7 @@ func HandleSuccessJsonResult(ctx *gin.Context, rctx *RouterContext, res *share.R
 		metaData[share.RESPONSE_TIME_KEY] = time.Since(context.StartRequest).String()
 		buf, err := json.Marshal(metaData)
 		if err != nil {
-			w.Write(jsonErrorResult(err, context, metaData, 500))
+			w.Write(jsonErrorResult(err, context, metaData))
 			w.(http.Flusher).Flush()
 			return nil
 		}
@@ -159,7 +173,7 @@ func HandleSuccessJsonResult(ctx *gin.Context, rctx *RouterContext, res *share.R
 	if err != nil {
 		metaData[share.TOTAL_KEY] = index
 		metaData[share.RESPONSE_TIME_KEY] = time.Since(context.StartRequest).String()
-		w.Write(jsonErrorResult(err, context, metaData, 500))
+		w.Write(jsonErrorResult(err, context, metaData))
 		w.(http.Flusher).Flush()
 		return nil
 	}
@@ -326,15 +340,15 @@ func HandleErrorResult(ctx *gin.Context, rctx *RouterContext, res *share.Result,
 	metaData[share.RESPONSE_TIME_KEY] = time.Since(context.StartRequest).String()
 	v, ok := <-res.Result
 	if !ok {
-		ctx.Data(context.ResponseCode, share.JSON_CONTENT_TYPE, jsonErrorResult(fmt.Errorf("Unknown"), context, metaData, 500))
+		ctx.Data(context.ResponseCode, share.JSON_CONTENT_TYPE, jsonErrorResult(share.NewProcessError(500, "Unknown error"), context, metaData))
 		return nil
 	}
 	share.ReadResult(res)
 	switch val := v.(type) {
 	case string:
-		ctx.Data(context.ResponseCode, share.JSON_CONTENT_TYPE, jsonErrorResult(fmt.Errorf("%v", val), context, metaData, 500))
+		ctx.Data(context.ResponseCode, share.JSON_CONTENT_TYPE, jsonErrorResult(share.NewProcessError(500, val), context, metaData))
 	case map[string]any:
-		msg := "Unknown"
+		msg := "Unknown error"
 		code := 500
 		if obj, ok := val["err_text"]; ok {
 			if m, ok := obj.(string); ok {
@@ -346,13 +360,13 @@ func HandleErrorResult(ctx *gin.Context, rctx *RouterContext, res *share.Result,
 				code = m
 			}
 		}
-		ctx.Data(context.ResponseCode, share.JSON_CONTENT_TYPE, jsonErrorResult(fmt.Errorf("%v", msg), context, metaData, code))
-	case share.GateError:
-		ctx.Data(context.ResponseCode, share.JSON_CONTENT_TYPE, jsonErrorResult(fmt.Errorf("%v", val.Message), context, metaData, val.Code))
-	case share.ProcessError:
-		ctx.Data(context.ResponseCode, share.JSON_CONTENT_TYPE, jsonErrorResult(fmt.Errorf("%v", val.Error()), context, metaData, 500))
+		ctx.Data(context.ResponseCode, share.JSON_CONTENT_TYPE, jsonErrorResult(share.NewProcessError(code, msg), context, metaData))
+	case error:
+		ctx.Data(context.ResponseCode, share.JSON_CONTENT_TYPE, jsonErrorResult(val, context, metaData))
+	case *error:
+		ctx.Data(context.ResponseCode, share.JSON_CONTENT_TYPE, jsonErrorResult(*val, context, metaData))
 	default:
-		ctx.Data(context.ResponseCode, share.JSON_CONTENT_TYPE, jsonErrorResult(fmt.Errorf("Unknown"), context, metaData, 500))
+		ctx.Data(context.ResponseCode, share.JSON_CONTENT_TYPE, jsonErrorResult(share.NewProcessError(500, "Unknown error"), context, metaData))
 	}
 
 	return nil

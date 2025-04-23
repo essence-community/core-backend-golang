@@ -8,6 +8,8 @@ import (
 	"share/utils"
 	"slices"
 	uplugin "ungate/plugin"
+
+	"github.com/phuslu/log"
 )
 
 func getDataPlugin(context *plugin.Context, rctx *RouterContext) (res []plugin.DataPlugin, err error) {
@@ -60,97 +62,80 @@ func HandleProvider(context *plugin.Context, rctx *RouterContext) (res *share.Re
 		return
 	}
 	ppl := pl.ProviderPlugin
+	context.Logger.Context = log.NewContext(nil).Context(context.Logger.Context).Str("provider_plugin", ppl.Name()).Value()
 	for _, dpl := range pls {
+		context.Logger.Trace().Str("data_plugin", dpl.Name()).Msg("Run BeforeInitQueryPerform")
 		err = dpl.BeforeInitQueryPerform(context)
 		if err != nil {
 			break
 		}
 	}
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
+	context.Logger.Trace().Msg("Run InitContext")
 	err = ppl.InitContext(context)
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
 	for _, dpl := range pls {
+		context.Logger.Trace().Str("data_plugin", dpl.Name()).Msg("Run AfterInitQueryPerform")
 		err = dpl.AfterInitQueryPerform(context)
 		if err != nil {
 			break
 		}
 	}
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
+		return
+	}
+	if context.Query.IsNeedSession() && context.Session == nil {
+		err = error_gate.REQUIRED_AUTH
 		return
 	}
 	if conn := context.Query.GetConnection(); conn != nil {
 		err = (*conn).StartTx()
 	}
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
 	for _, dpl := range pls {
+		context.Logger.Trace().Str("data_plugin", dpl.Name()).Msg("Run BeforeQueryExecutePerform")
 		res, err = dpl.BeforeQueryExecutePerform(context)
 		if err != nil || res != nil {
 			break
 		}
 	}
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
 	if res == nil {
-		if context.Action == plugin.AuthAction {
+		switch context.Action {
+		case plugin.AuthAction:
 			err = fmt.Errorf("%v", "Not implemented")
 			return
-		}
-		if context.Action == plugin.SingleAction {
+		case plugin.SingleAction:
+			context.Logger.Trace().Msg("Run ProcessSingle")
 			res, err = ppl.ProcessSingle(context)
-		} else if context.Action == plugin.UploadAction {
+		case plugin.UploadAction:
+			context.Logger.Trace().Msg("Run ProcessSingle")
 			res, err = ppl.ProcessSingle(context)
-		} else {
+		default:
+			context.Logger.Trace().Msg("Run ProcessStream")
 			res, err = ppl.ProcessStream(context)
 		}
 	}
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
 	for _, dpl := range pls {
 		var r *share.Result
+		context.Logger.Trace().Str("data_plugin", dpl.Name()).Msg("Run AfterQueryExecutePerform")
 		r, err = dpl.AfterQueryExecutePerform(context, res)
 		if err != nil {
 			break
@@ -160,80 +145,85 @@ func HandleProvider(context *plugin.Context, rctx *RouterContext) (res *share.Re
 		}
 	}
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
+	return
+}
+
+func HandleError(pls []plugin.DataPlugin, context *plugin.Context, inerr error) (res *share.Result, err error) {
+	var e share.ProcessError
+	if err, ok := inerr.(share.ProcessError); ok {
+		e = err
+	} else {
+		e = share.NewProcessError(500, inerr.Error())
+	}
+	context.Logger.Debug().Msgf("HandleError %v", e)
+	for _, dpl := range pls {
+		context.Logger.Trace().Str("data_plugin", dpl.Name()).Msg("Run HandleError")
+		res, err = dpl.HandleError(context, e)
+		if err != nil {
+			break
+		}
+		if res != nil {
+			break
+		}
+	}
+	err = e
 	return
 }
 
 func HandleAuthProvider(context *plugin.Context, rctx *RouterContext, pl plugin.AuthProviderPlugin) (res *share.Result, err error) {
 	var sess *share.Session
 	var pls []plugin.DataPlugin
+	context.Logger.Context = log.NewContext(nil).Context(context.Logger.Context).Str("provider_plugin", pl.Name()).Value()
 	pls, err = getDataPlugin(context, rctx)
 	if err != nil {
 		return
 	}
 	for _, dpl := range pls {
+		context.Logger.Trace().Str("data_plugin", dpl.Name()).Msg("Run BeforeInitQueryPerform")
 		err = dpl.BeforeInitQueryPerform(context)
 		if err != nil {
 			break
 		}
 	}
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
+	context.Logger.Trace().Msg("Run InitContext")
 	err = pl.InitContext(context)
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
 	for _, dpl := range pls {
+		context.Logger.Trace().Str("data_plugin", dpl.Name()).Msg("Run AfterInitQueryPerform")
 		err = dpl.AfterInitQueryPerform(context)
 		if err != nil {
 			break
 		}
 	}
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
-
+	if context.Query.IsNeedSession() && context.Session == nil && context.Action != plugin.AuthAction {
+		err = error_gate.REQUIRED_AUTH
+		return
+	}
 	if conn := context.Query.GetConnection(); conn != nil {
 		err = (*conn).StartTx()
 	}
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
 	if context.Action == plugin.AuthAction {
 		for _, dpl := range pls {
 			var s *share.Session
+			context.Logger.Trace().Str("data_plugin", dpl.Name()).Msg("Run BeforeSession")
 			s, err = dpl.BeforeSession(context)
 			if err != nil {
 				break
@@ -245,15 +235,11 @@ func HandleAuthProvider(context *plugin.Context, rctx *RouterContext, pl plugin.
 		}
 
 		if sess == nil {
+			context.Logger.Trace().Msg("Run ProcessAuth")
 			sess, err = pl.ProcessAuth(context)
 		}
 		if err != nil {
-			for _, dpl := range pls {
-				res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-				if err != nil {
-					break
-				}
-			}
+			res, err = HandleError(pls, context, err)
 			return
 		}
 		if sess == nil {
@@ -261,54 +247,41 @@ func HandleAuthProvider(context *plugin.Context, rctx *RouterContext, pl plugin.
 			return
 		}
 		context.Session = sess
-		r := share.NewResult()
+		r := share.NewSingleResultWithCodeAndData(share.Success, sess.Answer(pl.IsMinAnswer(), rctx.SessionStore.SecretParam))
 		res = &r
-		go func() {
-			r.Result <- sess.Answer(pl.IsMinAnswer(), rctx.SessionStore.SecretParam)
-			close(r.Result)
-		}()
-		return
-	}
-	if context.Query.IsNeedSession() && context.Session == nil {
-		err = error_gate.REQUIRED_AUTH
 		return
 	}
 	for _, dpl := range pls {
+		context.Logger.Trace().Str("data_plugin", dpl.Name()).Msg("Run BeforeQueryExecutePerform")
 		res, err = dpl.BeforeQueryExecutePerform(context)
 		if err != nil || res != nil {
 			break
 		}
 	}
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
 	if res == nil {
 		switch context.Action {
 		case plugin.SingleAction:
+			context.Logger.Trace().Msg("Run ProcessSingle")
 			res, err = pl.ProcessSingle(context)
 		case plugin.UploadAction:
+			context.Logger.Trace().Msg("Run ProcessSingle")
 			res, err = pl.ProcessSingle(context)
 		default:
+			context.Logger.Trace().Msg("Run ProcessStream")
 			res, err = pl.ProcessStream(context)
 		}
 	}
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
 	for _, dpl := range pls {
 		var r *share.Result
+		context.Logger.Trace().Str("data_plugin", dpl.Name()).Msg("Run AfterQueryExecutePerform")
 		r, err = dpl.AfterQueryExecutePerform(context, res)
 		if err != nil {
 			break
@@ -318,12 +291,7 @@ func HandleAuthProvider(context *plugin.Context, rctx *RouterContext, pl plugin.
 		}
 	}
 	if err != nil {
-		for _, dpl := range pls {
-			res, err = dpl.HandleError(context, share.NewProcessError(500, err.Error()))
-			if err != nil {
-				break
-			}
-		}
+		res, err = HandleError(pls, context, err)
 		return
 	}
 	return

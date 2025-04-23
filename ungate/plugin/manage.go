@@ -61,17 +61,16 @@ func (c *PluginManager) GetContextPlugin(name string) (splugin.ContextPlugin, er
 				}
 				if namePlugin, ok := conf.GetString("plugin"); ok {
 					if plugin, ok := c.contextPlugins[namePlugin]; ok {
-						if param, ok := conf.GetConfig("parameter"); ok || !ok {
-							p, err := plugin.InitContextPlugin(name, param)
-							if err != nil {
-								return nil, err
-							}
-							if err = p.Init(false); err != nil {
-								return nil, err
-							}
-							c.initedContextPlugins[name] = p
-							return p, nil
+						param, _ := conf.GetConfig("parameter")
+						p, err := plugin.InitContextPlugin(name, param)
+						if err != nil {
+							return nil, err
 						}
+						if err = p.Init(false); err != nil {
+							return nil, err
+						}
+						c.initedContextPlugins[name] = p
+						return p, nil
 					}
 				}
 			}
@@ -101,17 +100,17 @@ func (c *PluginManager) GetDataPlugin(name string, contextName string, providerN
 				}
 				if namePlugin, ok := conf.GetString("plugin"); ok {
 					if plugin, ok := c.dataPlugins[namePlugin]; ok {
-						if param, ok := conf.GetConfig("parameter"); ok || !ok {
-							p, err := plugin.InitDataPlugin(name, param)
-							if err != nil {
-								return nil, err
-							}
-							if err = p.Init(false); err != nil {
-								return nil, err
-							}
-							c.initedDataPlugins[saveName] = p
-							return p, nil
+						param, _ := conf.GetConfig("parameter")
+						p, err := plugin.InitDataPlugin(name, param)
+						if err != nil {
+							return nil, err
 						}
+						if err = p.Init(false); err != nil {
+							return nil, err
+						}
+						c.initedDataPlugins[saveName] = p
+						return p, nil
+
 					}
 				}
 			}
@@ -138,38 +137,36 @@ func (c *PluginManager) GetProviderPlugin(name string, contextName string) (*Plu
 				}
 				if namePlugin, ok := conf.GetString("plugin"); ok {
 					if plugin, ok := c.providerPlugins[namePlugin]; ok {
-						if param, ok := conf.GetConfig("parameter"); ok || !ok {
-							p, err := plugin.InitProviderPlugin(name, param)
-							if err != nil {
-								return nil, err
-							}
-							if err = p.Init(false); err != nil {
-								return nil, err
-							}
-							pl := PluginProvider{
-								PluginType:     splugin.ProviderPluginType,
-								ProviderPlugin: p,
-							}
-							c.initedProviderPlugins[saveName] = &pl
-							return &pl, nil
+						param, _ := conf.GetConfig("parameter")
+						p, err := plugin.InitProviderPlugin(name, param)
+						if err != nil {
+							return nil, err
 						}
+						if err = p.Init(false); err != nil {
+							return nil, err
+						}
+						pl := PluginProvider{
+							PluginType:     splugin.ProviderPluginType,
+							ProviderPlugin: p,
+						}
+						c.initedProviderPlugins[saveName] = &pl
+						return &pl, nil
 					}
 					if plugin, ok := c.authProviderPlugins[namePlugin]; ok {
-						if param, ok := conf.GetConfig("parameter"); ok || !ok {
-							p, err := plugin.InitProviderPlugin(name, param)
-							if err != nil {
-								return nil, err
-							}
-							if err = p.Init(false); err != nil {
-								return nil, err
-							}
-							pl := PluginProvider{
-								PluginType:     splugin.AuthProviderPluginType,
-								ProviderPlugin: p,
-							}
-							c.initedProviderPlugins[saveName] = &pl
-							return &pl, nil
+						param, _ := conf.GetConfig("parameter")
+						p, err := plugin.InitAuthProviderPlugin(name, param)
+						if err != nil {
+							return nil, err
 						}
+						if err = p.Init(false); err != nil {
+							return nil, err
+						}
+						pl := PluginProvider{
+							PluginType:         splugin.AuthProviderPluginType,
+							AuthProviderPlugin: p,
+						}
+						c.initedProviderPlugins[saveName] = &pl
+						return &pl, nil
 					}
 				}
 			}

@@ -1,3 +1,6 @@
 logs
 bin
 pkg
+__debug*
+VERSION
+DATE_BUILD

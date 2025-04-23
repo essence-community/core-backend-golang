@@ -5,6 +5,11 @@ type GateError struct {
 	Message string
 }
 
+// GetCode implements ProcessError.
+func (g *GateError) GetCode() int {
+	return g.Code
+}
+
 // Error implements ProcessError.
 func (g *GateError) Error() string {
 	return g.Message
@@ -12,16 +17,14 @@ func (g *GateError) Error() string {
 
 // GetResult implements ProcessError.
 func (g *GateError) GetResult() *Result {
-	res := NewResult()
-	go func() {
-		res.Result <- g
-		close(res.Result)
-	}()
+	res := NewSingleResultWithCodeAndData(Error, g)
+
 	return &res
 }
 
 type ProcessError interface {
 	error
+	GetCode() int
 	GetResult() *Result
 }
 

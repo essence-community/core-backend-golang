@@ -127,7 +127,7 @@ func (p *Postgres) HandleResultWithQuery(context context.Context, query Query, o
 	conn, err := p.Pool.Acquire(context)
 	if err != nil {
 		return ResultConnection{
-			Result:   make(chan any),
+			Result:   make(chan map[string]any),
 			Metadata: make(map[string]any),
 		}, err
 	}
@@ -229,7 +229,7 @@ func (rs *mapRowScanner) ScanRow(rows pgx.Rows) error {
 
 func handleResultWithQuery(context context.Context, conn *pgx.Conn, query Query, option OptionHandler) (ResultConnection, error) {
 	res := ResultConnection{
-		Result:   make(chan any),
+		Result:   make(chan map[string]any),
 		Metadata: make(map[string]any),
 	}
 	queryStr, args := replaceQueryParam(query)

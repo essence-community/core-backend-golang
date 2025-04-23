@@ -5,6 +5,8 @@ use (
 	./plugins/probe_context
 	./plugins/mock_context
 	./plugins/database_provider
+	./plugins/mock_auth_provider
+	./plugins/prepare_query_data
 	./share
 	./ungate
 )

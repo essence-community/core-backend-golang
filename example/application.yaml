@@ -1,3 +1,5 @@
+server:
+  loggerLevel: TRACE
 
 dataSource:
   - name: core
@@ -6,19 +8,23 @@ dataSource:
     username: s_su
     password: s_su
     schema: s_mt
+  - name: core_session
+    type: postgresql
+    url: postgres://localhost:9021/core_session?sslmode=disable
+    username: s_su
+    password: s_su
+    schema: public
 
 plugin:
-  provider:
-  - name: mock_database
-    plugin: database
-    parameter:
-      db:
-        dataSource: core
   context:
   - name: essence
     path: /api
     disable: true
     plugin: essence
+    sessionStore:
+      plugin: "database"
+      db:
+        dataSource: "core_session"
     parameter:
       db: 
         dataSource: "core"
@@ -26,6 +32,7 @@ plugin:
     path: /probe/:path
     disable: false
     plugin: probe
+    skipAccessLog: true
     parameter:
       startupDataSource: 
       - "core"
@@ -33,4 +40,44 @@ plugin:
     path: /mock
     disable: false
     plugin: mock
+    sessionStore:
+      plugin: "database"
+      cookie:
+        path: "/mock"
+      db:
+        dataSource: "core_session"
     parameter: {}
+  provider:
+  - name: mock_database
+    plugin: database
+    context: mock
+    parameter:
+      db:
+        dataSource: core
+  - name: mock_auth
+    plugin: mock_auth
+    context: mock
+    parameter:
+      users: |
+        [{"ck_id":"4fd05ca9-3a9e-4d66-82df-886dfa082113","cv_name":"admin_core","cv_email":null,"cv_login":"admin_core","cv_surname":"admin_core","cv_timezone":"+03:00","cv_patronymic":null,"ca_actions":[491,492,497,498,499,500,503,504,511,512,515,516,533,534,692,693,704,705,1001,1002,20000,20001],"type_auth_provider":"COREAUTHPG","ca_department":[],"session":"s:P4DuXnr26ik7db0cS9Czc2LR2Ov7KLc9.c9716e101345e4e2ad65e934d6bc1c22c31998abad3ff977cc94f2253b7ebd91"}]
+  - name: meta
+    plugin: database
+    context: essence
+    parameter:
+      db:
+        dataSource: core
+  data:
+  - name: preparequery
+    plugin: prepare_query
+    context: mock
+    require: true
+    default: false
+    order: 2
+    provider: mock_database
+  - name: preparequery
+    plugin: prepare_query
+    context: essence
+    provider: meta
+    require: true
+    default: false
+    order: 2 

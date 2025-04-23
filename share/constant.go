@@ -38,13 +38,12 @@ const (
 	HEADER_NAME_CONTENT_TYPE        = "Content-Type"
 	HEADER_NAME_CONTENT_DISPOSITION = "Content-Disposition"
 	HEADER_NAME_CONTENT_LENGTH      = "Content-Length"
+	HEADER_NAME_COOKIE              = "Cookie"
+	HEADER_NAME_SET_COOKIE          = "Set-Cookie"
 )
 
 var (
-	DATE_PARAM_PREFIX = []string{"dt_", "cd_", "ct_"}
-	TIMEZONE_LOCATION *time.Location
+	DATE_PARAM_PREFIX = []string{"DT_", "CD_", "CT_"}
+	HIDDEN_PARAM      = []string{"cv_password", "token", "pwd", "password"}
+	TIMEZONE_LOCATION = time.Local
 )
-
-func init() {
-	TIMEZONE_LOCATION, _ = time.LoadLocation("Local")
-}

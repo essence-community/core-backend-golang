@@ -86,7 +86,7 @@ func (c *Config) reloadCache() {
 	v := FlatConfigToValue(c, "", false, nil)
 	switch val := v.(type) {
 	case map[string]any:
-		newMap := make(map[string]value.Value)
+		newMap := make(map[string]value.Value, len(val))
 		for subK, subV := range val {
 			newMap[subK] = subV
 		}
@@ -111,6 +111,20 @@ func (c *Config) GetAll() map[string]value.Value {
 
 func (c *Config) GetAllTree() map[string]value.Value {
 	return c.treeCache
+}
+
+func (c *Config) GetAllJson() string {
+	if buf, err := json.Marshal(c.cache); err == nil {
+		return string(buf)
+	}
+	return "{}"
+}
+
+func (c *Config) GetAllTreeJson() string {
+	if buf, err := json.Marshal(c.treeCache); err == nil {
+		return string(buf)
+	}
+	return "{}"
 }
 
 func (c *Config) SetAll(cache map[string]value.Value) {
@@ -241,7 +255,7 @@ func (c *Config) GetTable(key string) (map[string]value.Value, bool) {
 		case map[string]value.Value:
 			return val, true
 		case map[string]any:
-			res := make(map[string]value.Value)
+			res := make(map[string]value.Value, len(val))
 			for k, v := range val {
 				res[k] = v
 			}
@@ -255,15 +269,41 @@ func (c *Config) GetTable(key string) (map[string]value.Value, bool) {
 	return nil, false
 }
 
+func (c *Config) GetTableArray(key string) ([]map[string]value.Value, bool) {
+	if v, ok := c.Get(key); ok {
+		switch val := v.(type) {
+		case []map[string]value.Value:
+			return val, true
+		case []map[string]any:
+			res := make([]map[string]value.Value, len(val))
+			for k, v := range val {
+				m := make(map[string]value.Value, len(v))
+				for subK, subV := range v {
+					m[subK] = subV
+				}
+				res[k] = m
+			}
+			return res, true
+		case string:
+			var result []map[string]value.Value
+			err := json.Unmarshal([]byte(val), &result)
+			if err == nil {
+				return result, true
+			}
+		}
+	}
+	return nil, false
+}
+
 func (c *Config) GetArray(key string) ([]value.Value, bool) {
 	if v, ok := c.Get(key); ok {
 		switch val := v.(type) {
 		case []value.Value:
 			return val, true
 		case []any:
-			res := make([]value.Value, 0)
-			for _, v := range val {
-				res = append(res, v)
+			res := make([]value.Value, len(val))
+			for i, v := range val {
+				res[i] = v
 			}
 			return res, true
 		case string:
@@ -462,7 +502,7 @@ func FlatConfig(src value.Value, config *Config, k string) {
 	switch v := src.(type) {
 	case map[string]any:
 		for subK, subV := range v {
-			FlatConfig(subV.(value.Value), config, utils.IfThenElseString(k == "", subK, k+"."+subK))
+			FlatConfig(subV, config, utils.IfThenElseString(k == "", subK, k+"."+subK))
 		}
 	case map[string]value.Value:
 		for subK, subV := range v {
@@ -778,6 +818,16 @@ func (c *Config) LoadEnv(prefix string) error {
 	FlatConfig(cache, c, "")
 	c.cache["tmp"] = os.TempDir()
 	FlatConfig(env, c, "global.env")
+	c.reloadCache()
+	return nil
+}
+
+func (c *Config) LoadMap(data map[string]any) error {
+	cache := make(map[string]value.Value, len(data))
+	for k, v := range data {
+		cache[k] = v
+	}
+	FlatConfig(cache, c, "")
 	c.reloadCache()
 	return nil
 }

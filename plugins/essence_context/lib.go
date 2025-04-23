@@ -68,12 +68,7 @@ func (c *ContextPlugin) Init(reload bool) error {
 
 // InitContext implements plugin.ContextPlugin.
 func (c *ContextPlugin) InitContext(context *plugin.Context) (*share.Result, share.ProcessError) {
-	res := share.NewResultWithCode(share.Break)
-
-	go func() {
-		res.Result <- ""
-		close(res.Result)
-	}()
+	res := share.NewSingleResultWithCodeAndData(share.Success, "")
 
 	return &res, nil
 }

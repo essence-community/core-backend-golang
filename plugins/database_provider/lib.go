@@ -83,6 +83,7 @@ func (p *ProviderPlugin) ProcessSingle(context *plugin.Context) (*share.Result, 
 		r   db.ResultConnection
 		err error
 	)
+	context.Logger.Trace().Msgf("Run ProcessSingle Query %v", context.Query)
 	if conn := context.Query.GetConnection(); conn != nil {
 		r, err = (*conn).HandleResultWithQuery(context.Ctx, context.Query, db.OptionHandler{IsStream: false})
 	} else {
@@ -92,7 +93,12 @@ func (p *ProviderPlugin) ProcessSingle(context *plugin.Context) (*share.Result, 
 	if err != nil {
 		return nil, share.NewProcessError(500, err.Error())
 	}
-	res.Result = r.Result
+	go func() {
+		for val := range r.Result {
+			res.Result <- val
+		}
+		close(res.Result)
+	}()
 	res.Metadata = r.Metadata
 	return &res, nil
 }
@@ -104,6 +110,7 @@ func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (*share.Result, 
 		r   db.ResultConnection
 		err error
 	)
+	context.Logger.Trace().Msgf("Run ProcessStream Query %v", context.Query)
 	if conn := context.Query.GetConnection(); conn != nil {
 		r, err = (*conn).HandleResultWithQuery(context.Ctx, context.Query, db.OptionHandler{IsStream: true})
 	} else {
@@ -113,7 +120,12 @@ func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (*share.Result, 
 	if err != nil {
 		return nil, share.NewProcessError(500, err.Error())
 	}
-	res.Result = r.Result
+	go func() {
+		for val := range r.Result {
+			res.Result <- val
+		}
+		close(res.Result)
+	}()
 	res.Metadata = r.Metadata
 	return &res, nil
 }

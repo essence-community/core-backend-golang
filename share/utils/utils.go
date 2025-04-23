@@ -45,7 +45,7 @@ func Format(s string, v any, dept int) string {
 	if result == "<no value>" {
 		return s
 	}
-	if dept < 5 {
+	if strings.Contains(result, "{{") && dept < 10 {
 		return Format(result, v, dept+1)
 	}
 
