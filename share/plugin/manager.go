@@ -37,8 +37,8 @@ func (p PluginType) String() string {
 type PluginInit interface {
 	Name() string
 	PluginType() PluginType
-	InitContextPlugin(name string, param share.Config) (ContextPlugin, error)
-	InitProviderPlugin(name string, param share.Config) (ProviderPlugin, error)
-	InitAuthProviderPlugin(name string, param share.Config) (AuthProviderPlugin, error)
-	InitDataPlugin(name string, param share.Config) (DataPlugin, error)
+	InitContextPlugin(name string, param *share.Config) (ContextPlugin, error)
+	InitProviderPlugin(name string, param *share.Config) (ProviderPlugin, error)
+	InitAuthProviderPlugin(name string, param *share.Config) (AuthProviderPlugin, error)
+	InitDataPlugin(name string, param *share.Config) (DataPlugin, error)
 }

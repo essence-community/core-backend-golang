@@ -555,7 +555,7 @@ VALUES (src.ck_user, src.ck_id, src.ck_d_provider, src.cct_data, src.cv_login, s
 	return true
 }
 
-func NewDataBaseStore(param share.Config) (res plugin.SessionStore, err error) {
+func NewDataBaseStore(param *share.Config) (res plugin.SessionStore, err error) {
 	var ds db.DataSource
 	dsname, _ := param.GetString("db.dataSource")
 	ds, err = db.GetDataSourceManager().GetDataSource(dsname)

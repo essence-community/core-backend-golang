@@ -541,33 +541,35 @@ func accessLog(context *plugin.Context, rctx *RouterContext) {
 	if rctx.SkipAccessLog {
 		return
 	}
-	sessionId := ""
-	if context.Session != nil {
-		sessionId = "," + context.Session.SessionId.String()
-	}
-	if context.Logger.Level == log.TraceLevel {
-		conf := share.NewConfig()
-		conf.LoadMap(context.Params)
-		for _, key := range rctx.HiddenParam {
-			if _, ok := conf.Get(key); ok {
-				conf.Set(key, "***")
-			}
+	go func() {
+		sessionId := ""
+		if context.Session != nil {
+			sessionId = "," + context.Session.SessionId.String()
 		}
+		if context.Logger.Level == log.TraceLevel {
+			conf := utils.NewValueFlatMap()
+			conf.LoadMap(context.Params)
+			for _, key := range rctx.HiddenParam {
+				if _, ok := conf.Get(key); ok {
+					conf.Set(key, "***")
+				}
+			}
 
-		context.Logger.Info().Msgf(
-			"%s(%s,%s,%s%s)",
-			context.Method,
-			context.Action.String(),
-			context.QueryName,
-			conf.GetAllTreeJson(),
-			sessionId)
-	} else {
-		context.Logger.Info().Msgf("%s(%s,%s%s)",
-			context.Method,
-			context.Action.String(),
-			context.QueryName,
-			sessionId)
-	}
+			context.Logger.Info().Msgf(
+				"%s(%s,%s,%s%s)",
+				context.Method,
+				context.Action.String(),
+				context.QueryName,
+				conf.GetAllTreeJson(),
+				sessionId)
+		} else {
+			context.Logger.Info().Msgf("%s(%s,%s%s)",
+				context.Method,
+				context.Action.String(),
+				context.QueryName,
+				sessionId)
+		}
+	}()
 }
 
 func HandleContext(ctx *gin.Context, rctx *RouterContext) (res *share.Result, context *plugin.Context, err error) {

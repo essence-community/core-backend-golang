@@ -6,7 +6,7 @@ import (
 	"share"
 	"share/db"
 	"share/plugin"
-	"share/value"
+	"share/utils"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,22 +20,22 @@ type IPlugin struct{}
 var Plugin = NewPluginInit()
 
 // InitAuthProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitAuthProviderPlugin(name string, param share.Config) (plugin.AuthProviderPlugin, error) {
+func (p IPlugin) InitAuthProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlugin, error) {
 	return nil, fmt.Errorf("unimplemented %s", name)
 }
 
 // InitContextPlugin implements plugin.PluginInit.
-func (p IPlugin) InitContextPlugin(name string, param share.Config) (plugin.ContextPlugin, error) {
+func (p IPlugin) InitContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, error) {
 	return nil, fmt.Errorf("unimplemented %s", name)
 }
 
 // InitDataPlugin implements plugin.PluginInit.
-func (p IPlugin) InitDataPlugin(name string, param share.Config) (plugin.DataPlugin, error) {
+func (p IPlugin) InitDataPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 	return NewPlugin(name, param)
 }
 
 // InitProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitProviderPlugin(name string, param share.Config) (plugin.ProviderPlugin, error) {
+func (p IPlugin) InitProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin, error) {
 	return nil, fmt.Errorf("unimplemented %s", name)
 }
 
@@ -55,7 +55,7 @@ func NewPluginInit() plugin.PluginInit {
 
 type DataPlugin struct {
 	name  string
-	param share.Config
+	param *share.Config
 }
 
 var (
@@ -119,7 +119,7 @@ func dateTruncPostgreSQL(name string, format string) string {
 	}
 }
 
-func isNotExist(param *share.Config, keys []string, key string) bool {
+func isNotExist(param *utils.ValueFlatMap, keys []string, key string) bool {
 	var first string
 	var nextKeys []string
 	if len(keys) > 0 {
@@ -132,7 +132,7 @@ func isNotExist(param *share.Config, keys []string, key string) bool {
 
 	if obj, ok := param.Get(key); ok {
 		switch val := obj.(type) {
-		case map[string]any, map[string]value.Value:
+		case map[string]any, map[string]utils.Value, utils.ValueFlatMap:
 			return isNotExist(param, nextKeys, key+"."+first)
 		case []any:
 			if len(val) == 0 {
@@ -140,7 +140,7 @@ func isNotExist(param *share.Config, keys []string, key string) bool {
 			} else {
 				return isNotExist(param, nextKeys, key+"["+first+"]")
 			}
-		case []value.Value:
+		case []utils.Value:
 			if len(val) == 0 {
 				return true
 			} else {
@@ -174,7 +174,7 @@ func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.Proces
 	if !ok {
 		jsonstr = "{}"
 	}
-	json := share.NewConfig()
+	json := utils.NewValueFlatMap()
 	json.LoadJsonString(jsonstr)
 	if val, ok := json.GetInt("filter.jn_fetch"); ok {
 		logger.Trace().Msgf("Fetch %v", val)
@@ -189,7 +189,7 @@ func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.Proces
 		context.Query.HandleMacro(MATCH_OFFSET, "0")
 	}
 	filter := ""
-	if arr, ok := json.GetConfigArray("filter.jl_filter"); ok {
+	if arr, ok := json.GetValueFlatMapArray("filter.jl_filter"); ok {
 		logger.Trace().Msgf("Filter param %v", arr)
 		ind := 0
 		for _, conf := range arr {
@@ -345,7 +345,7 @@ func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.Proces
 	context.Query.HandleMacro(MATCH_FILTER, filter)
 
 	sort := ""
-	if arr, ok := json.GetConfigArray("filter.jl_sort"); ok {
+	if arr, ok := json.GetValueFlatMapArray("filter.jl_sort"); ok {
 		logger.Trace().Msgf("Sort param %v", arr)
 		ind := 0
 		for _, conf := range arr {
@@ -381,7 +381,7 @@ func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.Proces
 		if match := matches[1]; match != "" {
 			logger.Trace().Msgf("Match %v", match)
 			keys := strings.Split(match, ".")
-			if isNotExist(&json, keys[1:], keys[0]) {
+			if isNotExist(json, keys[1:], keys[0]) {
 				logger.Trace().Msgf("Delete %v", match)
 				context.Query.HandleMacro(regexp.MustCompile(`\/\x2a##`+match+`[\s\S]*?`+match+`##\x2a\/`), "")
 			}
@@ -431,7 +431,7 @@ func (d *DataPlugin) Name() string {
 	return d.name
 }
 
-func NewPlugin(name string, param share.Config) (plugin.DataPlugin, error) {
+func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 	pl := DataPlugin{
 		name:  name,
 		param: param,

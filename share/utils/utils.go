@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
-	value "share/value"
+	"slices"
+	"sort"
 	"strings"
 	"text/template"
 	"time"
@@ -71,8 +73,8 @@ func Env() map[string]string {
 	return items
 }
 
-func JsonToMap(jsonStr string) (map[string]value.Value, error) {
-	var result map[string]value.Value
+func JsonToMap(jsonStr string) (map[string]Value, error) {
+	var result map[string]Value
 	err := json.Unmarshal([]byte(jsonStr), &result)
 	if err != nil {
 		return nil, err
@@ -80,8 +82,8 @@ func JsonToMap(jsonStr string) (map[string]value.Value, error) {
 	return result, nil
 }
 
-func JsonToArray(jsonStr string) ([]value.Value, error) {
-	var result []value.Value
+func JsonToArray(jsonStr string) ([]Value, error) {
+	var result []Value
 	err := json.Unmarshal([]byte(jsonStr), &result)
 	if err != nil {
 		return nil, err
@@ -151,4 +153,223 @@ var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, "\\\"")
 
 func EscapeQuotes(s string) string {
 	return quoteEscaper.Replace(s)
+}
+
+func FlatMapValue(src Value, dest ValueFlatMap, k string) {
+	switch v := src.(type) {
+	case ValueFlatMap:
+		for subK, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", subK, k+"."+subK))
+		}
+	case map[string]any:
+		for subK, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", subK, k+"."+subK))
+		}
+	case map[string]Value:
+		for subK, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", subK, k+"."+subK))
+		}
+	case map[string]string:
+		for subK, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", subK, k+"."+subK))
+		}
+	case map[string]int:
+		for subK, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", subK, k+"."+subK))
+		}
+	case map[string]bool:
+		for subK, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", subK, k+"."+subK))
+		}
+	case map[string]float64:
+		for subK, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", subK, k+"."+subK))
+		}
+	case []string:
+		if k != "" {
+			arr := make([]string, 0)
+			for key := range dest {
+				if strings.HasPrefix(key, k) {
+					if slices.Contains(arr, key) {
+						continue
+					}
+					arr = append(arr, key)
+				}
+			}
+			for _, key := range arr {
+				delete(dest, key)
+			}
+		}
+		for i, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", "["+fmt.Sprint(i)+"]", k+"["+fmt.Sprint(i)+"]"))
+		}
+	case []bool:
+		if k != "" {
+			arr := make([]string, 0)
+			for key := range dest {
+				if strings.HasPrefix(key, k) {
+					if slices.Contains(arr, key) {
+						continue
+					}
+					arr = append(arr, key)
+				}
+			}
+			for _, key := range arr {
+				delete(dest, key)
+			}
+		}
+		for i, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", "["+fmt.Sprint(i)+"]", k+"["+fmt.Sprint(i)+"]"))
+		}
+	case []int:
+		if k != "" {
+			arr := make([]string, 0)
+			for key := range dest {
+				if strings.HasPrefix(key, k) {
+					if slices.Contains(arr, key) {
+						continue
+					}
+					arr = append(arr, key)
+				}
+			}
+			for _, key := range arr {
+				delete(dest, key)
+			}
+		}
+		for i, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", "["+fmt.Sprint(i)+"]", k+"["+fmt.Sprint(i)+"]"))
+		}
+	case []float64:
+		if k != "" {
+			arr := make([]string, 0)
+			for key := range dest {
+				if strings.HasPrefix(key, k) {
+					if slices.Contains(arr, key) {
+						continue
+					}
+					arr = append(arr, key)
+				}
+			}
+			for _, key := range arr {
+				delete(dest, key)
+			}
+		}
+		for i, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", "["+fmt.Sprint(i)+"]", k+"["+fmt.Sprint(i)+"]"))
+		}
+	case []any:
+		if k != "" {
+			arr := make([]string, 0)
+			for key := range dest {
+				if strings.HasPrefix(key, k) {
+					if slices.Contains(arr, key) {
+						continue
+					}
+					arr = append(arr, key)
+				}
+			}
+			for _, key := range arr {
+				delete(dest, key)
+			}
+		}
+		for i, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", "["+fmt.Sprint(i)+"]", k+"["+fmt.Sprint(i)+"]"))
+		}
+	case []Value:
+		if k != "" {
+			arr := make([]string, 0)
+			for key := range dest {
+				if strings.HasPrefix(key, k) {
+					if slices.Contains(arr, key) {
+						continue
+					}
+					arr = append(arr, key)
+				}
+			}
+			for _, key := range arr {
+				delete(dest, key)
+			}
+		}
+		for i, subV := range v {
+			FlatMapValue(subV, dest, IfThenElseString(k == "", "["+fmt.Sprint(i)+"]", k+"["+fmt.Sprint(i)+"]"))
+		}
+	case string:
+		if strings.HasPrefix(v, "{") && strings.HasSuffix(v, "}") {
+			if cache, err := JsonToMap(v); err == nil {
+				FlatMapValue(cache, dest, k)
+			} else {
+				dest[k] = v
+				return
+			}
+		} else if strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]") {
+			if cache, err := JsonToArray(v); err == nil {
+				FlatMapValue(cache, dest, k)
+			} else {
+				dest[k] = v
+				return
+			}
+		} else {
+			dest[k] = v
+		}
+	default:
+		dest[k] = v
+	}
+}
+
+func FlatMapToValue(allCache ValueFlatMap, key string, isModify bool, obj Value) Value {
+	res := make(map[string]Value)
+	arr := make([]string, 0)
+	for k, v := range allCache {
+		if k == key {
+			if val, ok := v.(string); ok {
+				if isModify {
+					val = Format(val, obj, 0)
+				}
+				if strings.HasPrefix(val, "{") && strings.HasSuffix(val, "}") {
+					if cache, err := JsonToMap(val); err == nil {
+						return cache
+					}
+				} else if strings.HasPrefix(val, "[") && strings.HasSuffix(val, "]") {
+					if cache, err := JsonToArray(val); err == nil {
+						return cache
+					}
+				}
+				return val
+			}
+			return v
+		} else if key == "" || strings.HasPrefix(k, key) {
+			nextKey := strings.TrimPrefix(k, key)
+			if strings.HasPrefix(nextKey, "[") {
+				subKey := nextKey[1:(strings.Index(nextKey, "]"))]
+				if _, ok := res[subKey]; !ok {
+					res[subKey] = FlatMapToValue(allCache, key+"["+subKey+"]", isModify, obj)
+					arr = append(arr, subKey)
+				}
+			} else {
+				subKey := IfThenElseString(strings.HasPrefix(nextKey, "."), nextKey[1:], nextKey)
+				indexObj := strings.Index(subKey, ".")
+				indexArr := strings.Index(subKey, "[")
+				if indexObj == -1 && indexArr > -1 {
+					subKey = subKey[:(indexArr)]
+				} else if indexObj > -1 && indexArr == -1 {
+					subKey = subKey[:(indexObj)]
+				} else if indexObj > -1 && indexArr > -1 {
+					subKey = subKey[:(IfThenElseInt(indexObj < indexArr, indexObj, indexArr))]
+				}
+				res[subKey] = FlatMapToValue(allCache, IfThenElseString(key == "", subKey, key+"."+subKey), isModify, obj)
+			}
+		}
+	}
+	if len(arr) > 0 {
+		sort.Strings(arr)
+		result := make([]Value, 0)
+		for _, v := range arr {
+			if val, ok := res[v]; ok {
+				result = append(result, val)
+			}
+		}
+		return result
+
+	}
+	return res
 }

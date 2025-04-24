@@ -27,8 +27,6 @@ var (
 
 func init_config() {
 	conf := share.GetConfig()
-	conf.Lock()
-	defer conf.Unlock()
 	conf.LoadYamlString(defaultConfig)
 	ex, err := os.Executable()
 	if err != nil {

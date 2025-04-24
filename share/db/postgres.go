@@ -19,12 +19,12 @@ type Postgres struct {
 	Pool   *pgxpool.Pool
 	dbType DBType
 	name   string
-	param  share.Config
+	param  *share.Config
 }
 
 // GetParam implements DataSource.
 func (p *Postgres) GetParam() *share.Config {
-	return &p.param
+	return p.param
 }
 
 // Ping implements DataSource.
@@ -66,7 +66,7 @@ func (p *PostgresConnection) GetType() DBType {
 }
 
 // HandleResultWithQuery implements Connection.
-func (p *PostgresConnection) HandleResultWithQuery(context context.Context, query Query, option OptionHandler) (ResultConnection, error) {
+func (p *PostgresConnection) HandleResultWithQuery(context context.Context, query Query, option OptionHandler) (*ResultConnection, error) {
 	conn := p.Conn.Conn()
 	if p.tx != nil {
 		conn = p.tx.Conn()
@@ -123,7 +123,7 @@ func (p *Postgres) GetType() DBType {
 }
 
 // HandleResultWithQuery implements DataSource.
-func (p *Postgres) HandleResultWithQuery(context context.Context, query Query, option OptionHandler) (res ResultConnection, err error) {
+func (p *Postgres) HandleResultWithQuery(context context.Context, query Query, option OptionHandler) (res *ResultConnection, err error) {
 	res = NewResultConnection()
 	conn, e := p.Pool.Acquire(context)
 
@@ -242,7 +242,7 @@ func (rs *mapRowScanner) ScanRow(rows pgx.Rows) error {
 	return nil
 }
 
-func handleResultWithQuery(context context.Context, conn *pgx.Conn, query Query, option OptionHandler) (ResultConnection, error) {
+func handleResultWithQuery(context context.Context, conn *pgx.Conn, query Query, option OptionHandler) (*ResultConnection, error) {
 	res := NewResultConnection()
 	queryStr, args := replaceQueryParam(query)
 
@@ -269,7 +269,7 @@ func afterConnect(ctx context.Context, c *pgx.Conn) error {
 	return nil
 }
 
-func NewPostgresConfig(param share.Config) (config *pgxpool.Config, err error) {
+func NewPostgresConfig(param *share.Config) (config *pgxpool.Config, err error) {
 	if url, ok := param.GetString("url"); ok {
 		config, err = pgxpool.ParseConfig(url)
 		if err != nil {
@@ -307,7 +307,7 @@ func NewPostgresConfig(param share.Config) (config *pgxpool.Config, err error) {
 	return
 }
 
-func NewPostgres(name string, param share.Config) (DataSource, error) {
+func NewPostgres(name string, param *share.Config) (DataSource, error) {
 	var (
 		config *pgxpool.Config
 		err    error

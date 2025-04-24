@@ -9,7 +9,6 @@ import (
 	"share"
 	"share/plugin"
 	"share/utils"
-	"share/value"
 	"strconv"
 	"time"
 
@@ -47,7 +46,9 @@ func HandleResult(ctx *gin.Context, rctx *RouterContext, res *share.Result, cont
 		err = fmt.Errorf("%v", "Not Found")
 	}
 	if !rctx.SkipAccessLog {
-		context.Logger.Info().Msgf("execute %s", time.Since(context.StartRequest).String())
+		go func() {
+			context.Logger.Info().Msgf("execute %s", time.Since(context.StartRequest).String())
+		}()
 	}
 
 	return
@@ -106,7 +107,7 @@ func jsonErrorResult(err error, context *plugin.Context, metaData map[string]any
 func handleValue(val any, rctx *RouterContext) any {
 	switch v := val.(type) {
 	case time.Time:
-		return value.ValueTime{
+		return utils.ValueTime{
 			Time:     v,
 			Location: rctx.TimeZone,
 			Format:   rctx.DateFormat,

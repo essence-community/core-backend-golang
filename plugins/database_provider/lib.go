@@ -12,22 +12,22 @@ type IPlugin struct{}
 var Plugin = NewPluginInit()
 
 // InitAuthProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitAuthProviderPlugin(name string, param share.Config) (plugin.AuthProviderPlugin, error) {
+func (p IPlugin) InitAuthProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlugin, error) {
 	return nil, fmt.Errorf("unimplemented %s", name)
 }
 
 // InitContextPlugin implements plugin.PluginInit.
-func (p IPlugin) InitContextPlugin(name string, param share.Config) (plugin.ContextPlugin, error) {
+func (p IPlugin) InitContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, error) {
 	return nil, fmt.Errorf("unimplemented %s", name)
 }
 
 // InitDataPlugin implements plugin.PluginInit.
-func (p IPlugin) InitDataPlugin(name string, param share.Config) (plugin.DataPlugin, error) {
+func (p IPlugin) InitDataPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 	return nil, fmt.Errorf("unimplemented %s", name)
 }
 
 // InitProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitProviderPlugin(name string, param share.Config) (plugin.ProviderPlugin, error) {
+func (p IPlugin) InitProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin, error) {
 	return NewProviderPlugin(name, param)
 }
 
@@ -47,7 +47,7 @@ func NewPluginInit() plugin.PluginInit {
 
 type ProviderPlugin struct {
 	name       string
-	param      share.Config
+	param      *share.Config
 	dataSource db.DataSource
 }
 
@@ -80,7 +80,7 @@ func (p *ProviderPlugin) Name() string {
 func (p *ProviderPlugin) ProcessSingle(context *plugin.Context) (*share.Result, share.ProcessError) {
 	res := share.NewResult()
 	var (
-		r   db.ResultConnection
+		r   *db.ResultConnection
 		err error
 	)
 	context.Logger.Trace().Msgf("Run ProcessSingle Query %v", context.Query)
@@ -107,7 +107,7 @@ func (p *ProviderPlugin) ProcessSingle(context *plugin.Context) (*share.Result, 
 func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (*share.Result, share.ProcessError) {
 	res := share.NewResult()
 	var (
-		r   db.ResultConnection
+		r   *db.ResultConnection
 		err error
 	)
 	context.Logger.Trace().Msgf("Run ProcessStream Query %v", context.Query)
@@ -130,7 +130,7 @@ func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (*share.Result, 
 	return &res, nil
 }
 
-func NewProviderPlugin(name string, param share.Config) (plugin.ProviderPlugin, error) {
+func NewProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin, error) {
 	ds, ok := param.GetString("db.dataSource")
 	if !ok {
 		return nil, fmt.Errorf("Not found db.dataSource provider %s", name)

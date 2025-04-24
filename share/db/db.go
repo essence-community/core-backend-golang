@@ -43,21 +43,19 @@ type ResultConnection struct {
 }
 
 type OptionHandler struct {
-	IsStream      bool
-	IsAutoRelease bool
+	IsStream bool
 }
 
 func NewOptionHandler() OptionHandler {
 	return OptionHandler{
-		IsStream:      true,
-		IsAutoRelease: false,
+		IsStream: true,
 	}
 }
 
 type Connection interface {
 	GetType() DBType
 	StartTx() error
-	HandleResultWithQuery(context.Context, Query, OptionHandler) (ResultConnection, error)
+	HandleResultWithQuery(context.Context, Query, OptionHandler) (*ResultConnection, error)
 	Commit() error
 	RollBack() error
 	Close() error
@@ -69,7 +67,7 @@ type DataSource interface {
 	GetParam() *share.Config
 	GetConnection() (Connection, error)
 	Ping() bool
-	HandleResultWithQuery(context.Context, Query, OptionHandler) (ResultConnection, error)
+	HandleResultWithQuery(context.Context, Query, OptionHandler) (*ResultConnection, error)
 }
 
 type DataSourceManager struct {
@@ -113,7 +111,7 @@ func (d *DataSourceManager) GetDataSource(name string) (DataSource, error) {
 	return nil, fmt.Errorf("Not found data source %s", name)
 }
 
-func getPlugin(name string, typeDs DBType, param share.Config) (DataSource, error) {
+func getPlugin(name string, typeDs DBType, param *share.Config) (DataSource, error) {
 	// This function should be implemented to get the plugin based on the name and type
 	// For now, we will return nil and no error
 	switch typeDs {
@@ -128,7 +126,7 @@ func getPlugin(name string, typeDs DBType, param share.Config) (DataSource, erro
 	}
 }
 
-func (d *DataSourceManager) AddDataSource(name string, typeDs DBType, param share.Config) (DataSource, error) {
+func (d *DataSourceManager) AddDataSource(name string, typeDs DBType, param *share.Config) (DataSource, error) {
 	d.Lock()
 	defer d.Unlock()
 	if ds, ok := d.dataSource[name]; ok {
@@ -142,8 +140,8 @@ func (d *DataSourceManager) AddDataSource(name string, typeDs DBType, param shar
 	return ds, nil
 }
 
-func NewResultConnection() ResultConnection {
-	return ResultConnection{
+func NewResultConnection() *ResultConnection {
+	return &ResultConnection{
 		Result:   make(chan map[string]any),
 		Metadata: make(map[string]any),
 	}

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 	"share"
-	"share/value"
+	"share/utils"
 	"testing"
 
 	"github.com/go-playground/assert/v2"
@@ -16,7 +16,7 @@ func TestConfig(t *testing.T) {
 
 	// Test the default values
 	var (
-		val value.Value
+		val utils.Value
 		ok  bool
 	)
 	_, ok = config.Get("key1")
@@ -55,7 +55,7 @@ c:
 	val, _ = config.GetInt("c.c")
 	assert.Equal(t, 2, val)
 	val, _ = config.GetTable("a")
-	assert.Equal(t, "map[string]value.Value", fmt.Sprintf("%T", val))
+	assert.Equal(t, "map[string]utils.Value", fmt.Sprintf("%T", val))
 	val, _ = config.GetString("key")
 	assert.Equal(t, "test", val)
 	val, _ = config.GetInt("object.a")

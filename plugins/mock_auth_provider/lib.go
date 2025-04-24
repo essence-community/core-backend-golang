@@ -13,22 +13,22 @@ type IPlugin struct{}
 var Plugin = NewPluginInit()
 
 // InitAuthProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitAuthProviderPlugin(name string, param share.Config) (plugin.AuthProviderPlugin, error) {
+func (p IPlugin) InitAuthProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlugin, error) {
 	return NewProviderPlugin(name, param)
 }
 
 // InitContextPlugin implements plugin.PluginInit.
-func (p IPlugin) InitContextPlugin(name string, param share.Config) (plugin.ContextPlugin, error) {
+func (p IPlugin) InitContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, error) {
 	return nil, fmt.Errorf("unimplemented %s", name)
 }
 
 // InitDataPlugin implements plugin.PluginInit.
-func (p IPlugin) InitDataPlugin(name string, param share.Config) (plugin.DataPlugin, error) {
+func (p IPlugin) InitDataPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 	return nil, fmt.Errorf("unimplemented %s", name)
 }
 
 // InitProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitProviderPlugin(name string, param share.Config) (plugin.ProviderPlugin, error) {
+func (p IPlugin) InitProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin, error) {
 	return nil, fmt.Errorf("unimplemented %s", name)
 }
 
@@ -56,7 +56,7 @@ type User struct {
 
 type ProviderPlugin struct {
 	name  string
-	param share.Config
+	param *share.Config
 	user  []User
 }
 
@@ -143,7 +143,7 @@ func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (*share.Result, 
 	return nil, error_gate.UNSUPPORTED_METHOD
 }
 
-func NewProviderPlugin(name string, param share.Config) (plugin.AuthProviderPlugin, error) {
+func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlugin, error) {
 	pl := ProviderPlugin{
 		name:  name,
 		param: param,

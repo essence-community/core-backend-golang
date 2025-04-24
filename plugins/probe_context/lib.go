@@ -13,22 +13,22 @@ type IPlugin struct{}
 var Plugin = NewPluginInit()
 
 // InitAuthProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitAuthProviderPlugin(name string, param share.Config) (plugin.AuthProviderPlugin, error) {
+func (p IPlugin) InitAuthProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlugin, error) {
 	return nil, fmt.Errorf("unimplemented %s", name)
 }
 
 // InitContextPlugin implements plugin.PluginInit.
-func (p IPlugin) InitContextPlugin(name string, param share.Config) (plugin.ContextPlugin, error) {
+func (p IPlugin) InitContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, error) {
 	return NewContextPlugin(name, param)
 }
 
 // InitDataPlugin implements plugin.PluginInit.
-func (p IPlugin) InitDataPlugin(name string, param share.Config) (plugin.DataPlugin, error) {
+func (p IPlugin) InitDataPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 	return nil, fmt.Errorf("unimplemented %s", name)
 }
 
 // InitProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitProviderPlugin(name string, param share.Config) (plugin.ProviderPlugin, error) {
+func (p IPlugin) InitProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin, error) {
 	return nil, fmt.Errorf("unimplemented %s", name)
 }
 
@@ -48,7 +48,7 @@ func NewPluginInit() plugin.PluginInit {
 
 type ContextPlugin struct {
 	name                string
-	param               share.Config
+	param               *share.Config
 	readinessDataSource []string
 	livenessDataSource  []string
 	startupDataSource   []string
@@ -132,7 +132,7 @@ func (c *ContextPlugin) Name() string {
 	return c.name
 }
 
-func NewContextPlugin(name string, param share.Config) (plugin.ContextPlugin, error) {
+func NewContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, error) {
 	readinessDataSource := make([]string, 0)
 	livenessDataSource := make([]string, 0)
 	startupDataSource := make([]string, 0)
