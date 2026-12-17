@@ -20,7 +20,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/google/uuid"
-	"github.com/phuslu/log"
+	"go.uber.org/zap"
 )
 
 type SessionStore struct {
@@ -367,6 +367,7 @@ func LoadRouterContext(router *gin.Engine) error {
 					if e, ok := err.(share.ProcessError); ok {
 						res = e.GetResult()
 					} else {
+						context.Logger.Error("request", zap.Error(err))
 						r := share.NewProcessError(500, err.Error())
 						res = r.GetResult()
 					}
@@ -400,7 +401,7 @@ func NewContext(ctx *gin.Context, routerContext *RouterContext) (*plugin.Context
 	context.SessionStore = routerContext.SessionStore.SessionStore
 	context.TimeZone = routerContext.TimeZone
 	context.DateFormat = routerContext.DateFormat
-	context.Logger.Context = log.NewContext(nil).Context(context.Logger.Context).Str("context_plugin", routerContext.ContextPlugin.Name()).Value()
+	context.Logger = context.Logger.With(zap.String("context_plugin", routerContext.ContextPlugin.Name()))
 	for key, val := range ctx.Request.URL.Query() {
 		if len(val) == 1 {
 			context.Params[key] = val[0]
@@ -503,7 +504,7 @@ func NewContext(ctx *gin.Context, routerContext *RouterContext) (*plugin.Context
 
 	if q, ok := context.Params[share.QUERYNAME_PARAM]; ok {
 		if query, ok := q.(string); ok {
-			context.QueryName = query
+			context.QueryName = strings.ToUpper(strings.TrimSpace(query))
 		}
 	}
 
@@ -544,31 +545,28 @@ func accessLog(context *plugin.Context, rctx *RouterContext) {
 	go func() {
 		sessionId := ""
 		if context.Session != nil {
-			sessionId = "," + context.Session.SessionId.String()
+			sessionId = context.Session.SessionId.String()
 		}
-		if context.Logger.Level == log.TraceLevel {
-			conf := utils.NewValueFlatMap()
+		query := context.Params[share.QUERYNAME_PARAM]
+		fields := []zap.Field{
+			zap.String("method", context.Method),
+			zap.String("action", context.Action.String()),
+			zap.Any("query", query),
+		}
+		if sessionId != "" {
+			fields = append(fields, zap.String("session", sessionId))
+		}
+		if context.Logger.Level() == share.TraceLevel {
+			conf := utils.NewValueMap()
 			conf.LoadMap(context.Params)
 			for _, key := range rctx.HiddenParam {
 				if _, ok := conf.Get(key); ok {
 					conf.Set(key, "***")
 				}
 			}
-
-			context.Logger.Info().Msgf(
-				"%s(%s,%s,%s%s)",
-				context.Method,
-				context.Action.String(),
-				context.QueryName,
-				conf.GetAllTreeJson(),
-				sessionId)
-		} else {
-			context.Logger.Info().Msgf("%s(%s,%s%s)",
-				context.Method,
-				context.Action.String(),
-				context.QueryName,
-				sessionId)
+			fields = append(fields, zap.String("params", conf.GetAllTreeJson()))
 		}
+		context.Logger.Info("access", fields...)
 	}()
 }
 
@@ -583,20 +581,20 @@ func HandleContext(ctx *gin.Context, rctx *RouterContext) (res *share.Result, co
 		return
 	}
 	for _, pl := range authPlugins {
-		context.Logger.Trace().Str("auth_provider", pl.Name()).Msg("Run BeforeSessionInit")
+		context.Logger.Log(share.TraceLevel, "Run BeforeSessionInit", zap.String("auth_provider", pl.Name()))
 		e := pl.BeforeSessionInit(context)
 		if e != nil {
 			err = e
 			return
 		}
 	}
-	context.Logger.Trace().Msg("Run LoadSession")
+	context.Logger.Log(share.TraceLevel, "Run LoadSession")
 	err = rctx.SessionStore.LoadSession(context)
 	if err != nil {
 		return
 	}
 	for _, pl := range authPlugins {
-		context.Logger.Trace().Str("auth_provider", pl.Name()).Msg("Run AfterSessionInit")
+		context.Logger.Log(share.TraceLevel, "Run AfterSessionInit", zap.String("auth_provider", pl.Name()))
 		e := pl.AfterSessionInit(context)
 		if e != nil {
 			err = e
@@ -607,17 +605,14 @@ func HandleContext(ctx *gin.Context, rctx *RouterContext) (res *share.Result, co
 	accessLog(context, rctx)
 	switch strings.ToLower(context.QueryName) {
 	case share.QUERY_GETSESSIONDATA:
-		var r share.Result
 		if context.Session != nil {
-			r = share.NewSingleResultWithCodeAndData(share.Success, context.Session.Answer(false, rctx.SessionStore.SecretParam))
+			res = share.NewSingleResultWithData(context.Session.Answer(false, rctx.SessionStore.SecretParam))
 		} else {
-			r = share.NewSingleResultWithCodeAndData(share.Success, nil)
+			res = share.NewSingleResultWithData(nil)
 		}
-		res = &r
 		return
 	case share.QUERY_LOGOUT:
-		r := share.NewSingleResultWithCodeAndData(share.Success, nil)
-		res = &r
+		res = share.NewSingleResultWithData(nil)
 		if context.Session != nil {
 			context.Session.Expire = time.Now()
 			context.Session.IsNew = true
@@ -625,20 +620,18 @@ func HandleContext(ctx *gin.Context, rctx *RouterContext) (res *share.Result, co
 		return
 	}
 	context.InitQuery()
-	context.Logger.Trace().Msg("Run InitContext Context")
+	context.Logger.Log(share.TraceLevel, "Run InitContext Context")
 	res, err = rctx.ContextPlugin.InitContext(context)
-	if err != nil || (res != nil && res.Code == share.Break) {
+	if err != nil || res != nil {
 		return
 	}
 	if context.Action == plugin.AuthAction && context.Method != "POST" {
 		err = error_gate.REQUIRED_POST
 		return
 	}
-	if res == nil {
-		res, err = HandleProvider(context, rctx)
-		if err != nil || (res != nil && res.Code == share.Break) {
-			return
-		}
+	res, err = HandleProvider(context, rctx)
+	if err != nil || (res != nil && res.Code == share.Break) {
+		return
 	}
 	r, err := rctx.ContextPlugin.HandleResult(res)
 	if err != nil {

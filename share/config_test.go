@@ -10,6 +10,12 @@ import (
 	"github.com/go-playground/assert/v2"
 )
 
+type TestObject struct {
+	A int `json:"a"`
+	B int `json:"b"`
+	C int `json:"c"`
+}
+
 func TestConfig(t *testing.T) {
 	// Initialize the config
 	config := share.GetConfig()
@@ -46,7 +52,7 @@ c:
 	os.Setenv("TEST_ENV_OBJECT", `{"a": 1, "b": 2}`)
 	os.Setenv("TEST_ENV_ARRAY", "[1, 2, 3]")
 	config.LoadEnv("TEST_ENV_")
-	fmt.Println(config)
+	fmt.Println(config.GetAllJson())
 
 	val, _ = config.Get("a.a")
 	assert.Equal(t, 1, val)
@@ -60,4 +66,17 @@ c:
 	assert.Equal(t, "test", val)
 	val, _ = config.GetInt("object.a")
 	assert.Equal(t, 1, val)
+	val, _ = config.GetTableArray("b")
+	assert.Equal(t, "[]map[string]utils.Value", fmt.Sprintf("%T", val))
+	val, _ = config.GetArray("b")
+	assert.Equal(t, "[]utils.Value", fmt.Sprintf("%T", val))
+	val, _ = config.GetFloat("b")
+	assert.Equal(t, 0.0, val)
+	val, _ = config.GetStringArray("b")
+	assert.Equal(t, []string{"a", "b"}, val)
+	var obj TestObject
+	config.GetValueToAny("a", &obj)
+	assert.Equal(t, 1, obj.A)
+	assert.Equal(t, 2, obj.B)
+	assert.Equal(t, 3, obj.C)
 }

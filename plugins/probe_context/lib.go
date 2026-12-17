@@ -1,52 +1,16 @@
 package main
 
 import (
-	"fmt"
 	"net/textproto"
 	"share"
 	"share/db"
 	"share/plugin"
 )
 
-type IPlugin struct{}
-
-var Plugin = NewPluginInit()
-
-// InitAuthProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitAuthProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// InitContextPlugin implements plugin.PluginInit.
-func (p IPlugin) InitContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, error) {
-	return NewContextPlugin(name, param)
-}
-
-// InitDataPlugin implements plugin.PluginInit.
-func (p IPlugin) InitDataPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// InitProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// Name implements plugin.PluginInit.
-func (p IPlugin) Name() string {
-	return "probe"
-}
-
-// PluginType implements plugin.PluginInit.
-func (p IPlugin) PluginType() plugin.PluginType {
-	return plugin.ContextPluginType
-}
-
-func NewPluginInit() plugin.PluginInit {
-	return IPlugin{}
-}
+var Plugin = plugin.NewNullInitContextPlugin("probe", NewContextPlugin)
 
 type ContextPlugin struct {
+	plugin.ContextPlugin
 	name                string
 	param               *share.Config
 	readinessDataSource []string
@@ -54,23 +18,8 @@ type ContextPlugin struct {
 	startupDataSource   []string
 }
 
-// Destroy implements plugin.ContextPlugin.
-func (c *ContextPlugin) Destroy() error {
-	return nil
-}
-
-// HandleResult implements plugin.ContextPlugin.
-func (c *ContextPlugin) HandleResult(res *share.Result) (*share.Result, share.ProcessError) {
-	return nil, nil
-}
-
-// Init implements plugin.ContextPlugin.
-func (c *ContextPlugin) Init(reload bool) error {
-	return nil
-}
-
 // InitContext implements plugin.ContextPlugin.
-func (c *ContextPlugin) InitContext(context *plugin.Context) (*share.Result, share.ProcessError) {
+func (c *ContextPlugin) InitContext(context *plugin.Context) (res *share.Result, err share.ProcessError) {
 	textproto.MIMEHeader(context.ResponseHeaders).Set(share.HEADER_NAME_CONTENT_TYPE, "text/plain")
 	resultString := ""
 	if path, ok := context.Params["path"]; ok {
@@ -122,14 +71,8 @@ func (c *ContextPlugin) InitContext(context *plugin.Context) (*share.Result, sha
 		context.ResponseCode = 500
 		resultString = "unimplemented"
 	}
-	res := share.NewSingleResultWithCodeAndData(share.Break, resultString)
-
-	return &res, nil
-}
-
-// Name implements plugin.ContextPlugin.
-func (c *ContextPlugin) Name() string {
-	return c.name
+	res = share.NewSingleResultWithCodeAndData(share.Break, resultString)
+	return
 }
 
 func NewContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, error) {
@@ -147,6 +90,7 @@ func NewContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, e
 		startupDataSource = val
 	}
 	contextPlugin := ContextPlugin{
+		ContextPlugin:       plugin.NewNullContextPlugin(name, param),
 		name:                name,
 		param:               param,
 		readinessDataSource: readinessDataSource,

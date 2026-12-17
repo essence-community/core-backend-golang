@@ -1,443 +1,376 @@
+// Package share provides a comprehensive configuration management system
+// that supports multiple file formats (YAML, JSON, TOML, Properties) and
+// environment variables with thread-safe operations.
+//
+// Основные возможности:
+// - Поддержка множественных форматов файлов (YAML, JSON, TOML, Properties)
+// - Загрузка переменных окружения с префиксом
+// - Потокобезопасные операции с использованием RWMutex
+// - Кэширование в двух форматах: плоский map и древовидная структура
+// - Автоматическое преобразование типов данных
+// - Поддержка вложенных конфигураций через dot notation
+// - Глобальный экземпляр конфигурации для удобного доступа
+//
+// Примеры использования:
+//
+//	config := share.NewConfig()
+//	config.LoadYaml("config.yaml")
+//	config.LoadEnv("APP_")
+//
+//	// Получение значений с автоматическим преобразованием типов
+//	host, _ := config.GetString("database.host")
+//	port, _ := config.GetInt("database.port")
+//	debug, _ := config.GetBool("app.debug")
+//
+//	// Работа с вложенными конфигурациями
+//	dbConfig, _ := config.GetConfig("database")
+//	dbHost, _ := dbConfig.GetString("host")
 package share
 
 import (
-	"bufio"
-	"fmt"
-	"os"
-	"strconv"
-	"strings"
 	"sync"
 
 	utils "share/utils"
-
-	json "encoding/json"
-
-	toml "github.com/pelletier/go-toml/v2"
-	yaml "gopkg.in/yaml.v3"
 )
 
+// Config представляет менеджер конфигурации, который обеспечивает потокобезопасный доступ
+// к данным конфигурации из различных источников (файлы, переменные окружения и т.д.)
+//
+// Структура содержит:
+// - m: RWMutex для обеспечения потокобезопасности операций чтения/записи
+// - cache: Плоский map для хранения пар ключ-значение конфигурации
+// - treeCache: Кэш древовидной структуры для вложенных конфигураций
 type Config struct {
-	m           sync.RWMutex
-	cache       utils.ValueFlatMap
-	treeCache   map[string]utils.Value
-	IsNotReload bool
+	m     sync.RWMutex    // Read-write mutex for thread safety
+	cache *utils.ValueMap // Flat map for storing configuration key-value pairs
 }
 
+// globalConfig - глобальный экземпляр конфигурации по умолчанию
+// Используется для удобного доступа к конфигурации из любой части приложения
 var globalConfig = NewConfig()
 
+// NewConfig создает и возвращает новый экземпляр Config с инициализированными кэшами
+//
+// Возвращает:
+//   - *Config: Новый экземпляр конфигурации с пустыми кэшами
 func NewConfig() *Config {
 	return &Config{
-		cache:       make(utils.ValueFlatMap),
-		treeCache:   make(map[string]utils.Value),
-		IsNotReload: false,
+		cache: utils.NewValueMap(),
 	}
 }
 
+// GetConfig возвращает глобальный экземпляр конфигурации
+//
+// Возвращает:
+//   - *Config: Глобальный экземпляр конфигурации
 func GetConfig() *Config {
 	return globalConfig
 }
 
+// Get извлекает значение конфигурации по ключу. Поддерживает как прямой доступ по ключу,
+// так и доступ к вложенным ключам через dot notation (например, "database.host").
+//
+// Параметры:
+//   - key: Ключ конфигурации (поддерживает dot notation для вложенных структур)
+//
+// Возвращает:
+//   - utils.Value: Значение конфигурации
+//   - bool: Флаг существования ключа
+//
+// Примеры:
+//
+//	value, exists := config.Get("database.host")
+//	value, exists := config.Get("app.settings.debug")
 func (c *Config) Get(key string) (utils.Value, bool) {
 	c.m.RLock()
 	defer c.m.RUnlock()
-	if v, ok := c.cache[key]; ok {
-		if val, ok := v.(string); ok {
-			if strings.HasPrefix(val, "{") && strings.HasSuffix(val, "}") {
-				if cache, err := utils.JsonToMap(val); err == nil {
-					v = cache
-				}
-			} else if strings.HasPrefix(val, "[") && strings.HasSuffix(val, "]") {
-				if cache, err := utils.JsonToArray(val); err == nil {
-					v = cache
-				}
-			}
-		}
-		return v, true
-	}
-	isExists := false
-	for k := range c.cache {
-		if strings.HasPrefix(k, key+".") || strings.HasPrefix(k, key+"[") {
-			isExists = true
-			break
-		}
-	}
-	if isExists {
-		return utils.FlatMapToValue(c.cache, key, true, c.treeCache), true
-	}
-	return nil, false
+	return c.cache.Get(key)
 }
 
-func (c *Config) reloadCache() {
-	if c.IsNotReload {
-		return
-	}
-	v := utils.FlatMapToValue(c.cache, "", false, nil)
-	switch val := v.(type) {
-	case map[string]any:
-		newMap := make(map[string]utils.Value, len(val))
-		for subK, subV := range val {
-			newMap[subK] = subV
-		}
-		c.treeCache = newMap
-	case map[string]utils.Value:
-		c.treeCache = val
-	}
-}
-
+// Set сохраняет значение конфигурации по ключу. Значение может быть любого типа
+// и будет преобразовано в плоскую структуру внутреннего кэша.
+//
+// Параметры:
+//   - key: Ключ конфигурации
+//   - value: Значение для сохранения (любого типа)
+//
+// Примеры:
+//
+//	config.Set("database.host", "localhost")
+//	config.Set("app.port", 8080)
+//	config.Set("debug", true)
 func (c *Config) Set(key string, value utils.Value) {
 	c.m.Lock()
 	defer c.m.Unlock()
-	utils.FlatMapValue(value, c.cache, key)
-	c.reloadCache()
+	c.cache.Set(key, value)
 }
 
-func (c *Config) GetAll() (res utils.ValueFlatMap) {
+// GetAll возвращает копию всех данных конфигурации в формате плоского map
+//
+// Возвращает:
+//   - utils.ValueMap: Копия всех данных конфигурации
+func (c *Config) GetAll() (res *utils.ValueMap) {
 	c.m.RLock()
 	defer c.m.RUnlock()
-	res = make(utils.ValueFlatMap)
-	buf, err := json.Marshal(c.cache)
-	if err != nil {
-		return
-	}
-	err = json.Unmarshal(buf, &res)
-	if err != nil {
-		return
-	}
-	return
-}
-
-func (c *Config) GetAllTree() (res map[string]utils.Value) {
-	c.m.RLock()
-	defer c.m.RUnlock()
-	res = make(map[string]utils.Value)
-	buf, err := json.Marshal(c.treeCache)
-	if err != nil {
-		return
-	}
-	err = json.Unmarshal(buf, &res)
-	if err != nil {
-		return
-	}
+	res = c.cache.GetAll()
 	return res
 }
 
+// GetAllTree возвращает копию всех данных конфигурации в формате древовидной структуры
+//
+// Возвращает:
+//   - map[string]utils.Value: Копия всех данных конфигурации в древовидном формате
+func (c *Config) GetAllTree() (res map[string]utils.Value) {
+	c.m.RLock()
+	defer c.m.RUnlock()
+	res = c.cache.GetAllTree()
+	return res
+}
+
+// GetAllJson возвращает все данные конфигурации в виде JSON строки в плоском формате
+//
+// Возвращает:
+//   - string: JSON строка с данными конфигурации
 func (c *Config) GetAllJson() string {
 	c.m.RLock()
 	defer c.m.RUnlock()
-	if buf, err := json.Marshal(c.cache); err == nil {
-		return string(buf)
-	}
-	return "{}"
+	return c.cache.GetAllJson()
 }
 
+// GetAllTreeJson возвращает все данные конфигурации в виде JSON строки в древовидном формате
+//
+// Возвращает:
+//   - string: JSON строка с данными конфигурации в древовидном формате
 func (c *Config) GetAllTreeJson() string {
 	c.m.RLock()
 	defer c.m.RUnlock()
-	if buf, err := json.Marshal(c.treeCache); err == nil {
-		return string(buf)
-	}
-	return "{}"
+	return c.cache.GetAllTreeJson()
 }
 
+// SetAll устанавливает несколько значений конфигурации из map
+//
+// Параметры:
+//   - cache: Map с ключами и значениями для установки
+//
+// Пример:
+//
+//	config.SetAll(map[string]utils.Value{
+//	    "database.host": "localhost",
+//	    "database.port": 5432,
+//	    "app.debug": true,
+//	})
 func (c *Config) SetAll(cache map[string]utils.Value) {
-	for k, v := range cache {
-		c.Set(k, v)
-	}
-	c.reloadCache()
+	c.m.Lock()
+	defer c.m.Unlock()
+	c.cache.SetAll(cache)
 }
 
+// GetString извлекает значение конфигурации как строку. Выполняет автоматическое
+// преобразование типов для различных типов данных (int, float64, bool и т.д.).
+//
+// Параметры:
+//   - key: Ключ конфигурации
+//
+// Возвращает:
+//   - string: Строковое значение
+//   - bool: Флаг существования ключа
+//
+// Поддерживаемые преобразования:
+//   - string -> string
+//   - int -> string (strconv.Itoa)
+//   - float64 -> string (strconv.FormatFloat)
+//   - bool -> string ("true"/"false")
+//   - []byte -> string
+//   - map -> JSON string
+//   - slice -> JSON string
 func (c *Config) GetString(key string) (string, bool) {
-	if v, ok := c.Get(key); ok {
-		switch val := v.(type) {
-		case string:
-			return val, true
-		case int:
-			return strconv.Itoa(val), true
-		case float64:
-			return strconv.FormatFloat(val, 'f', -1, 64), true
-		case bool:
-			if val {
-				return "true", true
-			} else {
-				return "false", true
-			}
-		case []byte:
-			return string(val), true
-		case map[string]utils.Value, map[string]any:
-			if str, err := json.Marshal(val); err == nil {
-				return string(str), true
-			}
-		case []utils.Value, []any:
-			if str, err := json.Marshal(val); err == nil {
-				return string(str), true
-			}
-		case nil:
-			return "", true
-		default:
-			if str, err := json.Marshal(val); err == nil {
-				return string(str), true
-			} else {
-				return fmt.Sprint(val), true
-			}
-		}
-	}
-	return "", false
+	c.m.RLock()
+	defer c.m.RUnlock()
+	return c.cache.GetString(key)
 }
 
+// GetByte извлекает значение конфигурации как срез байтов. Аналогично GetString,
+// но возвращает []byte вместо string.
+//
+// Параметры:
+//   - key: Ключ конфигурации
+//
+// Возвращает:
+//   - []byte: Срез байтов
+//   - bool: Флаг существования ключа
 func (c *Config) GetByte(key string) ([]byte, bool) {
-	if v, ok := c.Get(key); ok {
-		switch val := v.(type) {
-		case string:
-			return []byte(val), true
-		case int:
-			return []byte(strconv.Itoa(val)), true
-		case float64:
-			return []byte(strconv.FormatFloat(val, 'f', -1, 64)), true
-		case bool:
-			if val {
-				return []byte("true"), true
-			} else {
-				return []byte("false"), true
-			}
-		case []byte:
-			return val, true
-		case map[string]utils.Value, map[string]any:
-			if str, err := json.Marshal(val); err == nil {
-				return str, true
-			}
-		case []utils.Value, []any:
-			if str, err := json.Marshal(val); err == nil {
-				return str, true
-			}
-		case nil:
-			return []byte(""), true
-		default:
-			if str, err := json.Marshal(val); err == nil {
-				return str, true
-			} else {
-				return []byte(fmt.Sprint(val)), true
-			}
-		}
-	}
-	return []byte{}, false
+	c.m.RLock()
+	defer c.m.RUnlock()
+	return c.cache.GetByte(key)
 }
 
+// GetInt извлекает значение конфигурации как целое число. Поддерживает преобразование
+// из строк и float64.
+//
+// Параметры:
+//   - key: Ключ конфигурации
+//
+// Возвращает:
+//   - int: Целое число
+//   - bool: Флаг существования ключа
+//
+// Поддерживаемые преобразования:
+//   - string -> int (strconv.Atoi)
+//   - int -> int
+//   - float64 -> int (truncation)
 func (c *Config) GetInt(key string) (int, bool) {
-	if v, ok := c.Get(key); ok {
-		switch val := v.(type) {
-		case string:
-			if i, err := strconv.Atoi(val); err == nil {
-				return i, true
-			}
-		case int:
-			return val, true
-		case float64:
-			return int(val), true
-		}
-	}
-	return 0, false
+	c.m.RLock()
+	defer c.m.RUnlock()
+	return c.cache.GetInt(key)
 }
+
+// GetBool извлекает значение конфигурации как булево значение. Поддерживает преобразование
+// из строк, int и float64.
+//
+// Параметры:
+//   - key: Ключ конфигурации
+//
+// Возвращает:
+//   - bool: Булево значение
+//   - bool: Флаг существования ключа
+//
+// Поддерживаемые преобразования:
+//   - string -> bool (strconv.ParseBool)
+//   - int/float64 -> bool (1=true, 0=false)
+//   - bool -> bool
 func (c *Config) GetBool(key string) (bool, bool) {
-	if v, ok := c.Get(key); ok {
-		switch val := v.(type) {
-		case string:
-			if b, err := strconv.ParseBool(val); err == nil {
-				return b, true
-			}
-		case int, float64:
-			if val == 1 {
-				return true, true
-			} else if val == 0 {
-				return false, true
-			}
-		case bool:
-			return val, true
-		}
-	}
-	return false, false
+	c.m.RLock()
+	defer c.m.RUnlock()
+	return c.cache.GetBool(key)
 }
 
+// GetTable извлекает значение конфигурации как map[string]utils.Value.
+// Поддерживает преобразование из map[string]any и JSON строк.
+//
+// Параметры:
+//   - key: Ключ конфигурации
+//
+// Возвращает:
+//   - map[string]utils.Value: Map значений
+//   - bool: Флаг существования ключа
 func (c *Config) GetTable(key string) (map[string]utils.Value, bool) {
-	if v, ok := c.Get(key); ok {
-		switch val := v.(type) {
-		case map[string]utils.Value:
-			return val, true
-		case map[string]any:
-			res := make(map[string]utils.Value, len(val))
-			for k, v := range val {
-				res[k] = v
-			}
-			return res, true
-		case string:
-			if m, err := utils.JsonToMap(val); err == nil {
-				return m, true
-			}
-		}
-	}
-	return nil, false
+	c.m.RLock()
+	defer c.m.RUnlock()
+	return c.cache.GetTable(key)
 }
 
+// GetTableArray извлекает значение конфигурации как срез maps.
+// Поддерживает преобразование из []map[string]any и JSON строк.
+//
+// Параметры:
+//   - key: Ключ конфигурации
+//
+// Возвращает:
+//   - []map[string]utils.Value: Срез maps
+//   - bool: Флаг существования ключа
 func (c *Config) GetTableArray(key string) ([]map[string]utils.Value, bool) {
-	if v, ok := c.Get(key); ok {
-		switch val := v.(type) {
-		case []map[string]utils.Value:
-			return val, true
-		case []map[string]any:
-			res := make([]map[string]utils.Value, len(val))
-			for k, v := range val {
-				m := make(map[string]utils.Value, len(v))
-				for subK, subV := range v {
-					m[subK] = subV
-				}
-				res[k] = m
-			}
-			return res, true
-		case string:
-			var result []map[string]utils.Value
-			err := json.Unmarshal([]byte(val), &result)
-			if err == nil {
-				return result, true
-			}
-		}
-	}
-	return nil, false
+	c.m.RLock()
+	defer c.m.RUnlock()
+	return c.cache.GetTableArray(key)
 }
 
+// GetArray извлекает значение конфигурации как срез utils.Value.
+// Поддерживает преобразование из []any, JSON строк и maps (преобразует в массив значений).
+//
+// Параметры:
+//   - key: Ключ конфигурации
+//
+// Возвращает:
+//   - []utils.Value: Срез значений
+//   - bool: Флаг существования ключа
 func (c *Config) GetArray(key string) ([]utils.Value, bool) {
-	if v, ok := c.Get(key); ok {
-		switch val := v.(type) {
-		case []utils.Value:
-			return val, true
-		case []any:
-			res := make([]utils.Value, len(val))
-			for i, v := range val {
-				res[i] = v
-			}
-			return res, true
-		case string:
-			if arr, err := utils.JsonToArray(val); err == nil {
-				return arr, true
-			} else if m, err := utils.JsonToMap(val); err == nil {
-				arr := make([]utils.Value, len(m))
-				i := 0
-				for _, subV := range m {
-					arr[i] = subV
-					i += 1
-				}
-				return arr, true
-			}
-		case map[string]any:
-			arr := make([]utils.Value, len(val))
-			i := 0
-			for _, subV := range val {
-				arr[i] = subV
-				i += 1
-			}
-			return arr, true
-		case map[string]utils.Value:
-			arr := make([]utils.Value, len(val))
-			i := 0
-			for _, subV := range val {
-				arr[i] = subV
-				i += 1
-			}
-			return arr, true
-		}
-	}
-	return nil, false
+	c.m.RLock()
+	defer c.m.RUnlock()
+	return c.cache.GetArray(key)
 }
 
+// GetFloat извлекает значение конфигурации как float64. Поддерживает преобразование
+// из строк и int.
+//
+// Параметры:
+//   - key: Ключ конфигурации
+//
+// Возвращает:
+//   - float64: Число с плавающей точкой
+//   - bool: Флаг существования ключа
 func (c *Config) GetFloat(key string) (float64, bool) {
-	if v, ok := c.Get(key); ok {
-		switch val := v.(type) {
-		case string:
-			if i, err := strconv.ParseFloat(val, 64); err == nil {
-				return i, true
-			}
-		case int:
-			return float64(val), true
-		case float64:
-			return val, true
-		}
-	}
-	return 0, false
+	c.m.RLock()
+	defer c.m.RUnlock()
+	return c.cache.GetFloat(key)
 }
 
+// GetStringArray извлекает значение конфигурации как срез строк.
+// Поддерживает преобразование из []any, []utils.Value, JSON строк, строк с разделителями-запятыми,
+// и maps (возвращает ключи как строки).
+//
+// Параметры:
+//   - key: Ключ конфигурации
+//
+// Возвращает:
+//   - []string: Срез строк
+//   - bool: Флаг существования ключа
 func (c *Config) GetStringArray(key string) ([]string, bool) {
-	if v, ok := c.Get(key); ok {
-		switch val := v.(type) {
-		case []string:
-			return val, true
-		case []any:
-			res := make([]string, 0)
-			for _, v := range val {
-				if str, ok := v.(string); ok {
-					res = append(res, str)
-				}
-			}
-			return res, true
-		case []utils.Value:
-			res := make([]string, 0)
-			for _, v := range val {
-				if str, ok := v.(string); ok {
-					res = append(res, str)
-				}
-			}
-			return res, true
-		case string:
-			if strings.HasPrefix(val, "[") && strings.HasSuffix(val, "]") {
-				var result []string
-				if err := json.Unmarshal([]byte(val), &result); err == nil {
-					return result, true
-				}
-			}
-			arr := strings.Split(val, ",")
-			return arr, true
-		case map[string]any:
-			keys := make([]string, len(val))
-			i := 0
-			for key := range val {
-				keys[i] = key
-				i += 1
-			}
-			return keys, true
-		case map[string]utils.Value:
-			keys := make([]string, len(val))
-			i := 0
-			for key := range val {
-				keys[i] = key
-				i += 1
-			}
-			return keys, true
-		}
-	}
-	return nil, false
+	c.m.RLock()
+	defer c.m.RUnlock()
+	return c.cache.GetStringArray(key)
 }
 
+// GetConfig извлекает значение конфигурации как новый экземпляр Config.
+// Полезно для создания вложенных объектов конфигурации.
+//
+// Параметры:
+//   - key: Ключ конфигурации
+//
+// Возвращает:
+//   - *Config: Новый экземпляр конфигурации
+//   - bool: Флаг существования ключа
+//
+// Пример:
+//
+//	dbConfig, exists := config.GetConfig("database")
+//	if exists {
+//	    host, _ := dbConfig.GetString("host")
+//	    port, _ := dbConfig.GetInt("port")
+//	}
 func (c *Config) GetConfig(key string) (*Config, bool) {
+	c.m.RLock()
+	defer c.m.RUnlock()
 	if v, ok := c.GetTable(key); ok {
 		conf := NewConfig()
-		utils.FlatMapValue(v, conf.cache, "")
-		conf.reloadCache()
+		conf.cache.SetAll(v)
 		return conf, true
 	}
-	return NewConfig(), false
+	return nil, false
 }
 
+// GetConfigArray извлекает значение конфигурации как срез экземпляров Config.
+// Полезно для создания множественных вложенных объектов конфигурации.
+//
+// Параметры:
+//   - key: Ключ конфигурации
+//
+// Возвращает:
+//   - []*Config: Срез экземпляров конфигурации
+//   - bool: Флаг существования ключа
 func (c *Config) GetConfigArray(key string) ([]*Config, bool) {
+	c.m.RLock()
+	defer c.m.RUnlock()
 	if v, ok := c.GetArray(key); ok {
 		res := make([]*Config, 0)
 		for _, item := range v {
 			switch m := item.(type) {
 			case map[string]utils.Value:
 				conf := NewConfig()
-				utils.FlatMapValue(m, conf.cache, "")
-				conf.reloadCache()
+				conf.cache.SetAll(m)
 				res = append(res, conf)
 			case map[string]any:
 				conf := NewConfig()
-				utils.FlatMapValue(m, conf.cache, "")
-				conf.reloadCache()
+				conf.cache.LoadMap(m)
 				res = append(res, conf)
 			}
 		}
@@ -446,199 +379,198 @@ func (c *Config) GetConfigArray(key string) ([]*Config, bool) {
 	return nil, false
 }
 
-func (c *Config) LoadFile(path string) error {
-	if strings.HasSuffix(path, ".yaml") || strings.HasSuffix(path, ".yml") {
-		return c.LoadYaml(path)
-	} else if strings.HasSuffix(path, ".json") {
-		return c.LoadJSON(path)
-	} else if strings.HasSuffix(path, ".toml") {
-		return c.LoadToml(path)
-	} else if strings.HasSuffix(path, ".properties") {
-		return c.LoadProperties(path)
-	}
-	return fmt.Errorf("unsupported file type")
+// GetValueToAny извлекает значение как any с автоматическим преобразованием типов
+//
+// Параметры:
+//   - key: Ключ для поиска
+//   - obj: Объект для преобразования
+//
+// Возвращает:
+//   - bool: Флаг успешности преобразования
+func (c *Config) GetValueToAny(key string, obj any) bool {
+	c.m.RLock()
+	defer c.m.RUnlock()
+	return c.cache.GetValueToAny(key, obj)
 }
 
+// LoadFile загружает конфигурацию из файла на основе его расширения.
+// Поддерживает форматы .yaml, .yml, .json, .toml и .properties.
+//
+// Параметры:
+//   - path: Путь к файлу конфигурации
+//
+// Возвращает:
+//   - error: Ошибка загрузки, если таковая имеется
+//
+// Поддерживаемые форматы:
+//   - .yaml/.yml -> YAML
+//   - .json -> JSON
+//   - .toml -> TOML
+//   - .properties -> Properties
+func (c *Config) LoadFile(path string) error {
+	c.m.Lock()
+	defer c.m.Unlock()
+	return c.cache.LoadFile(path)
+}
+
+// LoadYamlString загружает конфигурацию из YAML строки
+//
+// Параметры:
+//   - data: YAML строка для парсинга
+//
+// Возвращает:
+//   - error: Ошибка парсинга, если таковая имеется
 func (c *Config) LoadYamlString(data string) error {
 	c.m.Lock()
 	defer c.m.Unlock()
-	cache := make(map[string]utils.Value)
-	if err := yaml.Unmarshal([]byte(data), &cache); err != nil {
-		return err
-	}
-	utils.FlatMapValue(cache, c.cache, "")
-	c.reloadCache()
-	return nil
+	return c.cache.LoadYamlString(data)
 }
 
+// LoadYaml загружает конфигурацию из YAML файла
+//
+// Параметры:
+//   - path: Путь к YAML файлу
+//
+// Возвращает:
+//   - error: Ошибка загрузки, если таковая имеется
 func (c *Config) LoadYaml(path string) error {
 	c.m.Lock()
 	defer c.m.Unlock()
-	cache := make(map[string]utils.Value)
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	decoder := yaml.NewDecoder(f)
-	err = decoder.Decode(&cache)
-	if err != nil {
-		return err
-	}
-	utils.FlatMapValue(cache, c.cache, "")
-	c.reloadCache()
-	return nil
+	return c.cache.LoadYaml(path)
 }
 
+// LoadTomlString загружает конфигурацию из TOML строки
+//
+// Параметры:
+//   - data: TOML строка для парсинга
+//
+// Возвращает:
+//   - error: Ошибка парсинга, если таковая имеется
 func (c *Config) LoadTomlString(data string) error {
 	c.m.Lock()
 	defer c.m.Unlock()
-	cache := make(map[string]utils.Value)
-	if err := toml.Unmarshal([]byte(data), &cache); err != nil {
-		return err
-	}
-	utils.FlatMapValue(cache, c.cache, "")
-	c.reloadCache()
-	return nil
+	return c.cache.LoadYamlString(data)
 }
 
+// LoadToml загружает конфигурацию из TOML файла
+//
+// Параметры:
+//   - path: Путь к TOML файлу
+//
+// Возвращает:
+//   - error: Ошибка загрузки, если таковая имеется
 func (c *Config) LoadToml(path string) error {
 	c.m.Lock()
 	defer c.m.Unlock()
-	cache := make(map[string]utils.Value)
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	decoder := toml.NewDecoder(f)
-	err = decoder.Decode(&cache)
-	if err != nil {
-		return err
-	}
-	utils.FlatMapValue(cache, c.cache, "")
-	c.reloadCache()
-	return nil
+	return c.cache.LoadToml(path)
 }
 
+// LoadJsonString загружает конфигурацию из JSON строки
+//
+// Параметры:
+//   - data: JSON строка для парсинга
+//
+// Возвращает:
+//   - error: Ошибка парсинга, если таковая имеется
 func (c *Config) LoadJsonString(data string) error {
 	c.m.Lock()
 	defer c.m.Unlock()
-	cache := make(map[string]utils.Value)
-	if err := json.Unmarshal([]byte(data), &cache); err != nil {
-		return err
-	}
-	utils.FlatMapValue(cache, c.cache, "")
-	c.reloadCache()
-	return nil
+	return c.cache.LoadJsonString(data)
 }
 
+// LoadJSON загружает конфигурацию из JSON файла
+//
+// Параметры:
+//   - path: Путь к JSON файлу
+//
+// Возвращает:
+//   - error: Ошибка загрузки, если таковая имеется
 func (c *Config) LoadJSON(path string) error {
 	c.m.Lock()
 	defer c.m.Unlock()
-	cache := make(map[string]utils.Value)
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	decoder := json.NewDecoder(f)
-	err = decoder.Decode(&cache)
-	if err != nil {
-		return err
-	}
-	utils.FlatMapValue(cache, c.cache, "")
-	c.reloadCache()
-	return nil
+	return c.cache.LoadJSON(path)
 }
 
+// LoadPropertiesString загружает конфигурацию из строки в формате properties
+// Формат properties: key=value, по одному на строку
+//
+// Параметры:
+//   - data: Строка в формате properties для парсинга
+//
+// Возвращает:
+//   - error: Ошибка парсинга, если таковая имеется
+//
+// Пример формата:
+//
+//	database.host=localhost
+//	database.port=5432
+//	app.debug=true
 func (c *Config) LoadPropertiesString(data string) error {
 	c.m.Lock()
 	defer c.m.Unlock()
-	config := make(map[string]utils.Value)
-	lines := strings.Split(data, "\n")
-	for _, line := range lines {
-		if equal := strings.Index(line, "="); equal >= 0 {
-			if key := strings.TrimSpace(line[:equal]); len(key) > 0 {
-				value := ""
-				if len(line) > equal {
-					value = strings.TrimSpace(line[equal+1:])
-				}
-				config[key] = value
-			}
-		}
-	}
-	utils.FlatMapValue(config, c.cache, "")
-	c.reloadCache()
-	return nil
+	return c.cache.LoadPropertiesString(data)
 }
 
+// LoadProperties загружает конфигурацию из файла properties
+// Формат properties: key=value, по одному на строку
+//
+// Параметры:
+//   - path: Путь к файлу properties
+//
+// Возвращает:
+//   - error: Ошибка загрузки, если таковая имеется
 func (c *Config) LoadProperties(path string) error {
 	c.m.Lock()
 	defer c.m.Unlock()
-	config := make(map[string]utils.Value)
-	file, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := scanner.Text()
-		if equal := strings.Index(line, "="); equal >= 0 {
-			if key := strings.TrimSpace(line[:equal]); len(key) > 0 {
-				value := ""
-				if len(line) > equal {
-					value = strings.TrimSpace(line[equal+1:])
-				}
-				config[key] = value
-			}
-		}
-	}
-
-	if err := scanner.Err(); err != nil {
-		return err
-	}
-	utils.FlatMapValue(config, c.cache, "")
-	c.reloadCache()
-	return nil
+	return c.cache.LoadProperties(path)
 }
 
+// LoadEnv загружает переменные окружения в конфигурацию
+//
+// Параметры:
+//   - prefix: Загружать только переменные окружения, начинающиеся с этого префикса
+//
+// Возвращает:
+//   - error: Ошибка загрузки, если таковая имеется
+//
+// Особенности:
+//   - Преобразует имена переменных окружения в нижний регистр
+//   - Заменяет подчеркивания на точки для создания иерархической структуры
+//   - Добавляет все переменные окружения в global.env
+//   - Добавляет временную директорию в tmp
+//
+// Пример:
+//
+//	config.LoadEnv("APP_")
+//	// APP_DATABASE_HOST -> database.host
+//	// APP_DEBUG -> debug
 func (c *Config) LoadEnv(prefix string) error {
 	c.m.Lock()
 	defer c.m.Unlock()
-	cache := make(map[string]utils.Value)
-	env := utils.Env()
-	for k, v := range env {
-		if strings.HasPrefix(k, prefix) {
-			key := strings.TrimPrefix(k, prefix)
-			if strings.ToUpper(key) == key {
-				key = strings.ToLower(key)
-				if strings.Contains(key, "_") {
-					key = strings.ReplaceAll(key, "_", ".")
-				}
-			}
-
-			cache[key] = v
-			cache[strings.TrimPrefix(k, prefix)] = v
-		}
-	}
-	utils.FlatMapValue(cache, c.cache, "")
-	c.cache["tmp"] = os.TempDir()
-	utils.FlatMapValue(env, c.cache, "global.env")
-	c.reloadCache()
-	return nil
+	return c.cache.LoadEnv(prefix)
 }
 
+// LoadMap загружает конфигурацию из map[string]any
+//
+// Параметры:
+//   - data: Map с данными конфигурации
+//
+// Возвращает:
+//   - error: Ошибка загрузки, если таковая имеется
+//
+// Пример:
+//
+//	config.LoadMap(map[string]any{
+//	    "database": map[string]any{
+//	        "host": "localhost",
+//	        "port": 5432,
+//	    },
+//	    "app": map[string]any{
+//	        "debug": true,
+//	    },
+//	})
 func (c *Config) LoadMap(data map[string]any) error {
 	c.m.Lock()
 	defer c.m.Unlock()
-	cache := make(map[string]utils.Value, len(data))
-	for k, v := range data {
-		cache[k] = v
-	}
-	utils.FlatMapValue(cache, c.cache, "")
-	c.reloadCache()
-	return nil
+	return c.cache.LoadMap(data)
 }

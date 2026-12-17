@@ -19,7 +19,7 @@ plugin:
   context:
   - name: essence
     path: /api
-    disable: true
+    disable: false
     plugin: essence
     sessionStore:
       plugin: "database"

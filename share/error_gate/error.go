@@ -72,11 +72,6 @@ var (
 		107,
 		"Form should be of enctype multipart/form-data for the file uploads",
 	)
-	/** Ошибка: закачка файла возможна только с запросами типа alter session */
-	UPLOAD_NO_NEW_DBCONN = share.NewProcessError(
-		108,
-		"Upload can't be performed with such type of query : (kd_type != 1)",
-	)
 	/** Ошибка: произвольная ошибка плагина : compileErrorResult(может использоваться плагином) */
 	PLUGIN_ERROR = share.NewProcessError(300, "Any plugin error")
 	/** Ошибка: указанный плагин не найден : compileErrorResult(например, не указан в конфигурации) */

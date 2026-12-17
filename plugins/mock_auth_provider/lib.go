@@ -1,50 +1,13 @@
 package main
 
 import (
-	"fmt"
 	"share"
 	"share/error_gate"
 	"share/plugin"
 	"time"
 )
 
-type IPlugin struct{}
-
-var Plugin = NewPluginInit()
-
-// InitAuthProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitAuthProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlugin, error) {
-	return NewProviderPlugin(name, param)
-}
-
-// InitContextPlugin implements plugin.PluginInit.
-func (p IPlugin) InitContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// InitDataPlugin implements plugin.PluginInit.
-func (p IPlugin) InitDataPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// InitProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// Name implements plugin.PluginInit.
-func (p IPlugin) Name() string {
-	return "mock_auth"
-}
-
-// PluginType implements plugin.PluginInit.
-func (p IPlugin) PluginType() plugin.PluginType {
-	return plugin.AuthProviderPluginType
-}
-
-func NewPluginInit() plugin.PluginInit {
-	return IPlugin{}
-}
+var Plugin = plugin.NewNullInitAuthProviderPlugin("mock_auth", NewProviderPlugin)
 
 type User struct {
 	Id     string
@@ -55,29 +18,10 @@ type User struct {
 }
 
 type ProviderPlugin struct {
+	plugin.AuthProviderPlugin
 	name  string
 	param *share.Config
 	user  []User
-}
-
-// AfterSessionInit implements plugin.AuthProviderPlugin.
-func (p *ProviderPlugin) AfterSessionInit(context *plugin.Context) error {
-	return nil
-}
-
-// BeforeSessionInit implements plugin.AuthProviderPlugin.
-func (p *ProviderPlugin) BeforeSessionInit(context *plugin.Context) error {
-	return nil
-}
-
-// InitSessionStore implements plugin.AuthProviderPlugin.
-func (p *ProviderPlugin) InitSessionStore(store plugin.SessionStore) error {
-	return nil
-}
-
-// IsMinAnswer implements plugin.AuthProviderPlugin.
-func (p *ProviderPlugin) IsMinAnswer() bool {
-	return false
 }
 
 // ProcessAuth implements plugin.AuthProviderPlugin.
@@ -113,41 +57,12 @@ func (p *ProviderPlugin) ProcessAuth(context *plugin.Context) (res *share.Sessio
 	return
 }
 
-// Destroy implements plugin.ProviderPlugin.
-func (p *ProviderPlugin) Destroy() error {
-	return nil
-}
-
-// Init implements plugin.ProviderPlugin.
-func (p *ProviderPlugin) Init(reload bool) error {
-	return nil
-}
-
-// InitContext implements plugin.ProviderPlugin.
-func (p *ProviderPlugin) InitContext(context *plugin.Context) share.ProcessError {
-	return nil
-}
-
-// Name implements plugin.ProviderPlugin.
-func (p *ProviderPlugin) Name() string {
-	return p.name
-}
-
-// ProcessSingle implements plugin.ProviderPlugin.
-func (p *ProviderPlugin) ProcessSingle(context *plugin.Context) (*share.Result, share.ProcessError) {
-	return nil, error_gate.UNSUPPORTED_METHOD
-}
-
-// ProcessStream implements plugin.ProviderPlugin.
-func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (*share.Result, share.ProcessError) {
-	return nil, error_gate.UNSUPPORTED_METHOD
-}
-
 func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlugin, error) {
 	pl := ProviderPlugin{
-		name:  name,
-		param: param,
-		user:  make([]User, 0),
+		AuthProviderPlugin: plugin.NewNullAuthProviderPlugin(name, param),
+		name:               name,
+		param:              param,
+		user:               make([]User, 0),
 	}
 	if users, ok := param.GetConfigArray("users"); ok {
 		for _, val := range users {

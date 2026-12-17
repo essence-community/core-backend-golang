@@ -5,3 +5,6 @@ vendor
 __debug*
 VERSION
 DATE_BUILD
+.cursor
+.claude
+.agents

@@ -1,3 +1,4 @@
+// Package plugin содержит систему контекста для обработки запросов
 package plugin
 
 import (
@@ -5,25 +6,29 @@ import (
 	"net/http"
 	"share"
 	"share/db"
+	"share/error_gate"
 	"strings"
 	"time"
 
-	"github.com/phuslu/log"
-
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 )
 
+// ActionType определяет тип действия для обработки запроса
 type ActionType int
 
+// Константы для типов действий
 const (
-	StreamAction ActionType = iota
-	SingleAction
-	AuthAction
-	UploadAction
-	DownloadAction
-	RawAction
+	StreamAction   ActionType = iota // Потоковое действие (SQL запросы)
+	SingleAction   ActionType = iota // Одиночное действие (DML операции)
+	AuthAction     ActionType = iota // Действие аутентификации
+	UploadAction   ActionType = iota // Загрузка файлов
+	DownloadAction ActionType = iota // Скачивание файлов
+	RawAction      ActionType = iota // Сырые данные
+	UnknownAction  ActionType = iota // Неизвестное действие
 )
 
+// String возвращает строковое представление типа действия
 func (a ActionType) String() string {
 	switch a {
 	case StreamAction:
@@ -43,6 +48,21 @@ func (a ActionType) String() string {
 	}
 }
 
+// FromStringAction преобразует строку в тип действия
+//
+// Параметры:
+//   - s: Строка с названием действия
+//
+// Возвращает:
+//   - ActionType: Тип действия
+//
+// Поддерживаемые значения:
+//   - "stream", "streaming", "sql" -> StreamAction
+//   - "single", "dml" -> SingleAction
+//   - "auth" -> AuthAction
+//   - "upload" -> UploadAction
+//   - "download", "file" -> DownloadAction
+//   - "raw", "getfile" -> RawAction
 func FromStringAction(s string) ActionType {
 	switch s {
 	case "stream", "streaming", "sql":
@@ -58,48 +78,112 @@ func FromStringAction(s string) ActionType {
 	case "raw", "getfile":
 		return RawAction
 	default:
-		return StreamAction
+		return UnknownAction
 	}
 }
 
+// ContextPlugin определяет интерфейс для плагинов контекста
+// Плагины контекста обрабатывают и модифицируют контекст запросов
 type ContextPlugin interface {
-	Name() string
-	Init(reload bool) error
-	Destroy() error
-	InitContext(*Context) (*share.Result, share.ProcessError)
-	HandleResult(*share.Result) (*share.Result, share.ProcessError)
+	Name() string                                                   // Возвращает имя плагина
+	Init(reload bool) error                                         // Инициализация плагина
+	Destroy() error                                                 // Очистка ресурсов
+	InitContext(*Context) (*share.Result, share.ProcessError)       // Инициализация контекста
+	HandleResult(*share.Result) (*share.Result, share.ProcessError) // Обработка результата
 }
 
+// NullContextPlugin - заглушка для ContextPlugin
+// Реализует все методы интерфейса с пустыми значениями
+type NullContextPlugin struct {
+	name  string        // Имя плагина
+	param *share.Config // Конфигурация плагина
+}
+
+// Destroy реализует ContextPlugin.Destroy
+// Заглушка - всегда возвращает nil
+func (n *NullContextPlugin) Destroy() error {
+	return nil
+}
+
+// HandleResult реализует ContextPlugin.HandleResult
+// Заглушка - всегда возвращает nil
+func (n *NullContextPlugin) HandleResult(*share.Result) (*share.Result, share.ProcessError) {
+	return nil, nil
+}
+
+// Init реализует ContextPlugin.Init
+// Заглушка - всегда возвращает nil
+func (n *NullContextPlugin) Init(reload bool) error {
+	return nil
+}
+
+// InitContext реализует ContextPlugin.InitContext
+// Заглушка - возвращает ошибку NOT_IMPLEMENTED
+func (n *NullContextPlugin) InitContext(*Context) (*share.Result, share.ProcessError) {
+	return nil, error_gate.NOT_IMPLEMENTED
+}
+
+// Name реализует ContextPlugin.Name
+func (n *NullContextPlugin) Name() string {
+	return n.name
+}
+
+// NewNullContextPlugin создает новый NullContextPlugin
+//
+// Параметры:
+//   - name: Имя плагина
+//   - param: Конфигурация плагина
+//
+// Возвращает:
+//   - ContextPlugin: Новый экземпляр заглушки контекста
+func NewNullContextPlugin(name string, param *share.Config) ContextPlugin {
+	return &NullContextPlugin{
+		name:  name,
+		param: param,
+	}
+}
+
+// Context представляет контекст обработки HTTP запроса
+// Содержит всю информацию о запросе, сессии, параметрах и настройках
 type Context struct {
-	RequestID        uuid.UUID         `json:"request_id"`
-	Params           map[string]any    `json:"params"`
-	RequestHeaders   http.Header       `json:"headers"`
-	ResponseMetadata map[string]any    `json:"response_metadata"`
-	ResponseHeaders  http.Header       `json:"response_headers"`
-	QueryParams      map[string]string `json:"query_params"`
-	Method           string            `json:"method"`
-	QueryName        string            `json:"query_name"`
-	ProviderName     string            `json:"provider_name"`
-	Action           ActionType        `json:"action"`
-	ResponseCode     int               `json:"response_code"`
-	Accepted         []string          `json:"accepted"`
-	PluginName       []string          `json:"plugin_name"`
-	SessionId        uuid.UUID         `json:"session_id"`
-	StartRequest     time.Time         `json:"-"`
-	ContextPlugin    ContextPlugin     `json:"-"`
-	Query            db.Query          `json:"-"`
-	Session          *share.Session    `json:"-"`
-	SessionStore     SessionStore      `json:"-"`
-	Ctx              context.Context   `json:"-"`
-	TimeZone         *time.Location    `json:"-"`
-	DateFormat       string            `json:"-"`
-	Logger           log.Logger        `json:"-"`
+	RequestID        uuid.UUID         `json:"request_id"`        // Уникальный идентификатор запроса
+	Params           map[string]any    `json:"params"`            // Параметры запроса
+	RequestHeaders   http.Header       `json:"headers"`           // Заголовки HTTP запроса
+	ResponseMetadata map[string]any    `json:"response_metadata"` // Метаданные ответа
+	ResponseHeaders  http.Header       `json:"response_headers"`  // Заголовки HTTP ответа
+	QueryParams      map[string]string `json:"query_params"`      // Параметры URL запроса
+	Method           string            `json:"method"`            // HTTP метод (GET, POST, etc.)
+	QueryName        string            `json:"query_name"`        // Имя SQL запроса
+	ProviderName     string            `json:"provider_name"`     // Имя провайдера
+	Action           ActionType        `json:"action"`            // Тип действия
+	ResponseCode     int               `json:"response_code"`     // HTTP код ответа
+	Accepted         []string          `json:"accepted"`          // Принимаемые типы контента
+	PluginName       []string          `json:"plugin_name"`       // Список плагинов для обработки
+	SessionId        uuid.UUID         `json:"session_id"`        // Идентификатор сессии
+	StartRequest     time.Time         `json:"-"`                 // Время начала обработки запроса (не сериализуется)
+	ContextPlugin    ContextPlugin     `json:"-"`                 // Плагин контекста (не сериализуется)
+	Query            db.Query          `json:"-"`                 // SQL запрос (не сериализуется)
+	Session          *share.Session    `json:"-"`                 // Сессия пользователя (не сериализуется)
+	SessionStore     SessionStore      `json:"-"`                 // Хранилище сессий (не сериализуется)
+	Ctx              context.Context   `json:"-"`                 // Go контекст (не сериализуется)
+	TimeZone         *time.Location    `json:"-"`                 // Временная зона (не сериализуется)
+	DateFormat       string            `json:"-"`                 // Формат даты (не сериализуется)
+	Logger           *zap.Logger       `json:"-"`                 // Логгер (не сериализуется)
 }
 
+// NewContext создает новый контекст с инициализированными полями
+//
+// Возвращает:
+//   - Context: Новый контекст с настройками по умолчанию
+//
+// Особенности:
+//   - Генерирует уникальный RequestID
+//   - Устанавливает время начала запроса
+//   - Инициализирует все map и slice
+//   - Устанавливает значения по умолчанию
 func NewContext() Context {
 	requestID := uuid.New()
-	logger := log.DefaultLogger
-	logger.Context = log.NewContext(nil).Context(log.DefaultLogger.Context).Str("requestID", requestID.String()).Value()
+	logger := zap.L().With(zap.String("requestID", requestID.String()))
 	return Context{
 		RequestID:        requestID,
 		StartRequest:     time.Now(),
@@ -127,6 +211,13 @@ func NewContext() Context {
 	}
 }
 
+// InitQuery инициализирует SQL запрос из параметров контекста
+//
+// Особенности:
+//   - Разделяет параметры на входные и выходные (по префиксу "out_")
+//   - Добавляет данные сессии с префиксами "sess_" и "psess_"
+//   - Добавляет заголовки HTTP запроса с префиксом "request_header_"
+//   - Добавляет session_id в параметры запроса
 func (c *Context) InitQuery() {
 	for key, val := range c.Params {
 		if strings.HasPrefix(key, share.OUT_PARAM_PREFIX) {
@@ -153,6 +244,18 @@ func (c *Context) InitQuery() {
 	}
 }
 
+// StringToDate преобразует строку в дату с учетом настроек контекста
+//
+// Параметры:
+//   - value: Строка с датой
+//
+// Возвращает:
+//   - time.Time: Преобразованная дата
+//   - bool: Флаг успешного преобразования
+//
+// Поддерживаемые форматы:
+//   - Формат из контекста (DateFormat)
+//   - RFC3339 формат
 func (c *Context) StringToDate(value string) (res time.Time, ok bool) {
 	if val, err := time.ParseInLocation(c.DateFormat, value, c.TimeZone); err == nil {
 		return val, true

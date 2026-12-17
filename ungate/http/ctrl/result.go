@@ -13,18 +13,18 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 func HandleResult(ctx *gin.Context, rctx *RouterContext, res *share.Result, context *plugin.Context) (err error) {
 	newRes := res
 	if conn := context.Query.GetConnection(); conn != nil {
-		r := share.NewResultWithCode(res.Code)
-		newRes = &r
+		newRes = share.NewResultWithCode(res.Code)
 		go func() {
 			for val := range res.Result {
-				r.Result <- val
+				newRes.Result <- val
 			}
-			close(r.Result)
+			close(newRes.Result)
 			(*conn).Commit()
 			(*conn).Release()
 		}()
@@ -47,7 +47,7 @@ func HandleResult(ctx *gin.Context, rctx *RouterContext, res *share.Result, cont
 	}
 	if !rctx.SkipAccessLog {
 		go func() {
-			context.Logger.Info().Msgf("execute %s", time.Since(context.StartRequest).String())
+			context.Logger.Info("execute", zap.Duration("duration", time.Since(context.StartRequest)))
 		}()
 	}
 

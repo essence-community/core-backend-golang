@@ -1,3 +1,5 @@
+// Package db предоставляет абстракцию для работы с различными базами данных
+// Поддерживает PostgreSQL и Oracle с единым интерфейсом
 package db
 
 import (
@@ -8,13 +10,16 @@ import (
 	"sync"
 )
 
+// DBType определяет тип базы данных
 type DBType int
 
+// Константы для типов баз данных
 const (
-	PostgresType DBType = iota
-	OracleType
+	PostgresType DBType = iota // PostgreSQL
+	OracleType   DBType = iota // Oracle
 )
 
+// String возвращает строковое представление типа базы данных
 func (d DBType) String() string {
 	switch d {
 	case PostgresType:
@@ -26,6 +31,17 @@ func (d DBType) String() string {
 	}
 }
 
+// FromString преобразует строку в тип базы данных
+//
+// Параметры:
+//   - s: Строка с названием типа БД
+//
+// Возвращает:
+//   - DBType: Тип базы данных или -1 если не найден
+//
+// Поддерживаемые значения:
+//   - "postgres", "postgresql" -> PostgresType
+//   - "oracle" -> OracleType
 func FromString(s string) DBType {
 	switch s {
 	case "postgres", "postgresql":
@@ -37,55 +53,90 @@ func FromString(s string) DBType {
 	}
 }
 
+// ResultConnection представляет результат выполнения запроса
+// Содержит канал для получения данных и метаданные
 type ResultConnection struct {
-	Result   chan map[string]any
-	Metadata map[string]any
+	Result   chan map[string]any // Канал для получения результатов запроса
+	Metadata map[string]any      // Метаданные операции (время выполнения, количество строк и т.д.)
 }
 
+// OptionHandler содержит опции для обработки запросов
 type OptionHandler struct {
-	IsStream bool
+	IsStream bool // Если true, результаты возвращаются потоково через канал
 }
 
+// NewOptionHandler создает новый обработчик опций с настройками по умолчанию
+//
+// Возвращает:
+//   - OptionHandler: Обработчик с включенным потоковым режимом
 func NewOptionHandler() OptionHandler {
 	return OptionHandler{
 		IsStream: true,
 	}
 }
 
+// Connection представляет соединение с базой данных
+// Определяет интерфейс для работы с транзакциями и запросами
 type Connection interface {
-	GetType() DBType
-	StartTx() error
-	HandleResultWithQuery(context.Context, Query, OptionHandler) (*ResultConnection, error)
-	Commit() error
-	RollBack() error
-	Close() error
-	Release() error
+	GetType() DBType                                                                           // Возвращает тип базы данных
+	StartTx() error                                                                            // Начинает транзакцию
+	HandleResultWithQuery(context.Context, Query, OptionHandler) (*ResultConnection, error)    // Выполняет запрос с потоковым результатом
+	HandleSingleWithQuery(context.Context, Query, OptionHandler) (map[string]any, bool, error) // Выполняет запрос и возвращает одну запись
+	HandleArrayWithQuery(context.Context, Query, OptionHandler) ([]map[string]any, error)      // Выполняет запрос и возвращает массив записей
+	Commit() error                                                                             // Подтверждает транзакцию
+	RollBack() error                                                                           // Откатывает транзакцию
+	Close() error                                                                              // Закрывает соединение
+	Release() error                                                                            // Освобождает соединение в пуле
 }
 
+// DataSource представляет источник данных (база данных)
+// Определяет интерфейс для получения соединений и выполнения запросов
 type DataSource interface {
-	GetType() DBType
-	GetParam() *share.Config
-	GetConnection() (Connection, error)
-	Ping() bool
-	HandleResultWithQuery(context.Context, Query, OptionHandler) (*ResultConnection, error)
+	GetType() DBType                                                                           // Возвращает тип базы данных
+	GetParam() *share.Config                                                                   // Возвращает конфигурацию источника данных
+	GetConnection() (Connection, error)                                                        // Получает соединение с базой данных
+	Ping() bool                                                                                // Проверяет доступность базы данных
+	HandleResultWithQuery(context.Context, Query, OptionHandler) (*ResultConnection, error)    // Выполняет запрос с потоковым результатом
+	HandleSingleWithQuery(context.Context, Query, OptionHandler) (map[string]any, bool, error) // Выполняет запрос и возвращает одну запись
+	HandleArrayWithQuery(context.Context, Query, OptionHandler) ([]map[string]any, error)      // Выполняет запрос и возвращает массив записей
 }
 
+// DataSourceManager управляет источниками данных
+// Потокобезопасный менеджер для создания и кэширования соединений с БД
 type DataSourceManager struct {
 	sync.Mutex
 	sync.Once
-	dataSource map[string]DataSource
+	dataSource map[string]DataSource // Кэш источников данных по имени
 }
 
+// globalDataSourceManager - глобальный экземпляр менеджера источников данных
 var globalDataSourceManager = DataSourceManager{
 	dataSource: make(map[string]DataSource),
 }
 
+// GetDataSourceManager возвращает глобальный менеджер источников данных
+//
+// Возвращает:
+//   - *DataSourceManager: Глобальный менеджер источников данных
 func GetDataSourceManager() *DataSourceManager {
 	globalDataSourceManager.Lock()
 	defer globalDataSourceManager.Unlock()
 	return &globalDataSourceManager
 }
 
+// GetDataSource получает источник данных по имени
+// Если источник не найден в кэше, создает новый на основе конфигурации
+//
+// Параметры:
+//   - name: Имя источника данных
+//
+// Возвращает:
+//   - DataSource: Источник данных
+//   - error: Ошибка, если источник не найден или не может быть создан
+//
+// Пример:
+//
+//	ds, err := GetDataSourceManager().GetDataSource("main_db")
 func (d *DataSourceManager) GetDataSource(name string) (DataSource, error) {
 	if name == "" {
 		return nil, fmt.Errorf("%s", "Not found empty name data source")
@@ -111,21 +162,41 @@ func (d *DataSourceManager) GetDataSource(name string) (DataSource, error) {
 	return nil, fmt.Errorf("Not found data source %s", name)
 }
 
+// getPlugin создает источник данных на основе типа и параметров
+//
+// Параметры:
+//   - name: Имя источника данных
+//   - typeDs: Тип базы данных
+//   - param: Конфигурация источника данных
+//
+// Возвращает:
+//   - DataSource: Созданный источник данных
+//   - error: Ошибка создания
 func getPlugin(name string, typeDs DBType, param *share.Config) (DataSource, error) {
-	// This function should be implemented to get the plugin based on the name and type
-	// For now, we will return nil and no error
+	// Эта функция должна быть реализована для получения плагина на основе имени и типа
+	// Пока что возвращаем nil и отсутствие ошибки
 	switch typeDs {
 	case PostgresType:
-		// Initialize Postgres plugin
+		// Инициализация PostgreSQL плагина
 		return NewPostgres(name, param)
 	case OracleType:
-		// Initialize Oracle plugin
+		// Инициализация Oracle плагина
 		return nil, nil
 	default:
 		return nil, nil
 	}
 }
 
+// AddDataSource добавляет новый источник данных в менеджер
+//
+// Параметры:
+//   - name: Имя источника данных
+//   - typeDs: Тип базы данных
+//   - param: Конфигурация источника данных
+//
+// Возвращает:
+//   - DataSource: Созданный или существующий источник данных
+//   - error: Ошибка создания
 func (d *DataSourceManager) AddDataSource(name string, typeDs DBType, param *share.Config) (DataSource, error) {
 	d.Lock()
 	defer d.Unlock()
@@ -140,6 +211,10 @@ func (d *DataSourceManager) AddDataSource(name string, typeDs DBType, param *sha
 	return ds, nil
 }
 
+// NewResultConnection создает новый объект результата соединения
+//
+// Возвращает:
+//   - *ResultConnection: Новый объект результата с инициализированными полями
 func NewResultConnection() *ResultConnection {
 	return &ResultConnection{
 		Result:   make(chan map[string]any),
@@ -147,6 +222,10 @@ func NewResultConnection() *ResultConnection {
 	}
 }
 
+// GetResultArray читает все результаты из канала и возвращает их как массив
+//
+// Возвращает:
+//   - []map[string]any: Массив всех результатов
 func (r *ResultConnection) GetResultArray() (res []map[string]any) {
 	res = make([]map[string]any, 0)
 	for {
@@ -159,6 +238,12 @@ func (r *ResultConnection) GetResultArray() (res []map[string]any) {
 	return
 }
 
+// GetFirst получает первый результат из канала
+// Автоматически запускает асинхронное чтение остальных результатов
+//
+// Возвращает:
+//   - map[string]any: Первый результат
+//   - bool: Флаг успешного получения
 func (r *ResultConnection) GetFirst() (first map[string]any, ok bool) {
 	first, ok = <-r.Result
 	if ok {
@@ -167,6 +252,8 @@ func (r *ResultConnection) GetFirst() (first map[string]any, ok bool) {
 	return
 }
 
+// AsyncReadResult асинхронно читает все оставшиеся результаты из канала
+// Используется для очистки канала и предотвращения блокировки
 func (res *ResultConnection) AsyncReadResult() {
 	go func() {
 		for {

@@ -7,6 +7,8 @@ import (
 	"share/utils"
 	"strings"
 	"sync"
+
+	"go.uber.org/zap"
 )
 
 type PluginProvider struct {
@@ -69,6 +71,7 @@ func (c *PluginManager) GetContextPlugin(name string) (splugin.ContextPlugin, er
 						if err = p.Init(false); err != nil {
 							return nil, err
 						}
+						zap.L().Info("Loaded context plugin", zap.String("name", name))
 						c.initedContextPlugins[name] = p
 						return p, nil
 					}
@@ -108,6 +111,7 @@ func (c *PluginManager) GetDataPlugin(name string, contextName string, providerN
 						if err = p.Init(false); err != nil {
 							return nil, err
 						}
+						zap.L().Info("Loaded data plugin", zap.String("name", name))
 						c.initedDataPlugins[saveName] = p
 						return p, nil
 
@@ -145,6 +149,7 @@ func (c *PluginManager) GetProviderPlugin(name string, contextName string) (*Plu
 						if err = p.Init(false); err != nil {
 							return nil, err
 						}
+						zap.L().Info("Loaded provider plugin", zap.String("name", name))
 						pl := PluginProvider{
 							PluginType:     splugin.ProviderPluginType,
 							ProviderPlugin: p,
@@ -161,6 +166,7 @@ func (c *PluginManager) GetProviderPlugin(name string, contextName string) (*Plu
 						if err = p.Init(false); err != nil {
 							return nil, err
 						}
+						zap.L().Info("Loaded auth provider plugin", zap.String("name", name))
 						pl := PluginProvider{
 							PluginType:         splugin.AuthProviderPluginType,
 							AuthProviderPlugin: p,

@@ -5,7 +5,7 @@ go 1.24.2
 replace share => ../../share
 
 require (
-	github.com/phuslu/log v1.0.117
+	go.uber.org/zap v1.27.1
 	share v0.0.0-00010101000000-000000000000
 )
 
@@ -17,6 +17,7 @@ require (
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/lib/pq v1.10.9 // indirect
 	github.com/pelletier/go-toml/v2 v2.2.3 // indirect
+	go.uber.org/multierr v1.10.0 // indirect
 	golang.org/x/crypto v0.37.0 // indirect
 	golang.org/x/sync v0.13.0 // indirect
 	golang.org/x/text v0.24.0 // indirect

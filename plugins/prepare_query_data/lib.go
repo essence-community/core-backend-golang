@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"regexp"
 	"share"
 	"share/db"
@@ -12,48 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/phuslu/log"
+	"go.uber.org/zap"
 )
 
-type IPlugin struct{}
-
-var Plugin = NewPluginInit()
-
-// InitAuthProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitAuthProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// InitContextPlugin implements plugin.PluginInit.
-func (p IPlugin) InitContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// InitDataPlugin implements plugin.PluginInit.
-func (p IPlugin) InitDataPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
-	return NewPlugin(name, param)
-}
-
-// InitProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// Name implements plugin.PluginInit.
-func (p IPlugin) Name() string {
-	return "prepare_query"
-}
-
-// PluginType implements plugin.PluginInit.
-func (p IPlugin) PluginType() plugin.PluginType {
-	return plugin.DataPluginType
-}
-
-func NewPluginInit() plugin.PluginInit {
-	return IPlugin{}
-}
+var Plugin = plugin.NewNullInitDataPlugin("prepare_query", NewPlugin)
 
 type DataPlugin struct {
+	plugin.DataPlugin
 	name  string
 	param *share.Config
 }
@@ -119,7 +83,7 @@ func dateTruncPostgreSQL(name string, format string) string {
 	}
 }
 
-func isNotExist(param *utils.ValueFlatMap, keys []string, key string) bool {
+func isNotExist(param *utils.ValueMap, keys []string, key string) bool {
 	var first string
 	var nextKeys []string
 	if len(keys) > 0 {
@@ -132,7 +96,7 @@ func isNotExist(param *utils.ValueFlatMap, keys []string, key string) bool {
 
 	if obj, ok := param.Get(key); ok {
 		switch val := obj.(type) {
-		case map[string]any, map[string]utils.Value, utils.ValueFlatMap:
+		case map[string]any, map[string]utils.Value, utils.ValueMap:
 			return isNotExist(param, nextKeys, key+"."+first)
 		case []any:
 			if len(val) == 0 {
@@ -164,33 +128,29 @@ func isNotExist(param *utils.ValueFlatMap, keys []string, key string) bool {
 
 // AfterInitQueryPerform implements plugin.DataPlugin.
 func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.ProcessError {
-	jsonobj, ok := context.Params[share.JSON_PARAM]
-	logger := context.Logger
-	logger.Context = log.NewContext(nil).Context(context.Logger.Context).Str("data_plugin", d.name).Value()
+	logger := context.Logger.With(zap.String("data_plugin", d.name))
+	param := utils.NewValueMapDisabledFormattedWithAnyData(context.Params)
+	json, ok := param.GetValueMap(share.JSON_PARAM)
 	if !ok {
-		jsonobj = "{}"
+		logger.Log(share.TraceLevel, "Not found json param")
+		json = utils.NewValueMap()
 	}
-	jsonstr, ok := jsonobj.(string)
-	if !ok {
-		jsonstr = "{}"
-	}
-	json := utils.NewValueFlatMap()
-	json.LoadJsonString(jsonstr)
+
 	if val, ok := json.GetInt("filter.jn_fetch"); ok {
-		logger.Trace().Msgf("Fetch %v", val)
+		logger.Log(share.TraceLevel, "Fetch", zap.Int("value", val))
 		context.Query.HandleMacro(MATCH_FETCH, strconv.Itoa(val))
 	} else {
 		context.Query.HandleMacro(MATCH_FETCH, "1000")
 	}
 	if val, ok := json.GetInt("filter.jn_offset"); ok {
-		logger.Trace().Msgf("Offset %v", val)
+		logger.Log(share.TraceLevel, "Offset", zap.Int("value", val))
 		context.Query.HandleMacro(MATCH_OFFSET, strconv.Itoa(val))
 	} else {
 		context.Query.HandleMacro(MATCH_OFFSET, "0")
 	}
 	filter := ""
-	if arr, ok := json.GetValueFlatMapArray("filter.jl_filter"); ok {
-		logger.Trace().Msgf("Filter param %v", arr)
+	if arr, ok := json.GetValueMapArray("filter.jl_filter"); ok {
+		logger.Log(share.TraceLevel, "Filter param", zap.Any("filter", arr))
 		ind := 0
 		for _, conf := range arr {
 			property, ok := conf.GetString("property")
@@ -341,12 +301,12 @@ func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.Proces
 	if len(filter) == 0 {
 		filter = "1 = 1"
 	}
-	logger.Trace().Msgf("Filter %v", filter)
+	logger.Log(share.TraceLevel, "Filter", zap.String("filter", filter))
 	context.Query.HandleMacro(MATCH_FILTER, filter)
 
 	sort := ""
-	if arr, ok := json.GetValueFlatMapArray("filter.jl_sort"); ok {
-		logger.Trace().Msgf("Sort param %v", arr)
+	if arr, ok := json.GetValueMapArray("filter.jl_sort"); ok {
+		logger.Log(share.TraceLevel, "Sort param", zap.Any("sort", arr))
 		ind := 0
 		for _, conf := range arr {
 			property, ok := conf.GetString("property")
@@ -371,7 +331,7 @@ func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.Proces
 	if len(sort) == 0 {
 		sort = "1 ASC"
 	}
-	logger.Trace().Msgf("Sort %v", sort)
+	logger.Log(share.TraceLevel, "Sort", zap.String("sort", sort))
 	context.Query.HandleMacro(MATCH_SORT, sort)
 
 	for _, matches := range PATTERN_FILTER.FindAllStringSubmatch(context.Query.GetBody(), -1) {
@@ -379,10 +339,10 @@ func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.Proces
 			continue
 		}
 		if match := matches[1]; match != "" {
-			logger.Trace().Msgf("Match %v", match)
+			logger.Log(share.TraceLevel, "Match", zap.String("match", match))
 			keys := strings.Split(match, ".")
 			if isNotExist(json, keys[1:], keys[0]) {
-				logger.Trace().Msgf("Delete %v", match)
+				logger.Log(share.TraceLevel, "Delete", zap.String("match", match))
 				context.Query.HandleMacro(regexp.MustCompile(`\/\x2a##`+match+`[\s\S]*?`+match+`##\x2a\/`), "")
 			}
 		}
@@ -391,50 +351,11 @@ func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.Proces
 	return nil
 }
 
-// AfterQueryExecutePerform implements plugin.DataPlugin.
-func (d *DataPlugin) AfterQueryExecutePerform(context *plugin.Context, result *share.Result) (*share.Result, share.ProcessError) {
-	return nil, nil
-}
-
-// BeforeInitQueryPerform implements plugin.DataPlugin.
-func (d *DataPlugin) BeforeInitQueryPerform(context *plugin.Context) share.ProcessError {
-	return nil
-}
-
-// BeforeQueryExecutePerform implements plugin.DataPlugin.
-func (d *DataPlugin) BeforeQueryExecutePerform(context *plugin.Context) (*share.Result, share.ProcessError) {
-	return nil, nil
-}
-
-// BeforeSession implements plugin.DataPlugin.
-func (d *DataPlugin) BeforeSession(context *plugin.Context) (*share.Session, share.ProcessError) {
-	return nil, nil
-}
-
-// Destroy implements plugin.DataPlugin.
-func (d *DataPlugin) Destroy() error {
-	return nil
-}
-
-// HandleError implements plugin.DataPlugin.
-func (d *DataPlugin) HandleError(context *plugin.Context, err share.ProcessError) (*share.Result, share.ProcessError) {
-	return nil, nil
-}
-
-// Init implements plugin.DataPlugin.
-func (d *DataPlugin) Init(reload bool) error {
-	return nil
-}
-
-// Name implements plugin.DataPlugin.
-func (d *DataPlugin) Name() string {
-	return d.name
-}
-
 func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 	pl := DataPlugin{
-		name:  name,
-		param: param,
+		DataPlugin: plugin.NewNullDataPlugin(name, param),
+		name:       name,
+		param:      param,
 	}
 	return &pl, nil
 }

@@ -31,7 +31,11 @@ const (
 ) 
 select 
 	p.ck_id as ck_page, 
-	coalesce(nullif(( 
+	pav.cn_action as cn_action, 
+	p.cv_url, 
+	p.cv_name,
+	jsonb_build_object(
+	'children', coalesce(nullif(( 
 		select 
 			jsonb_agg(t.json ORDER BY t.cn_order) as children 
 		from 
@@ -46,19 +50,16 @@ select
 					pp.ck_id = po.ck_page 
 				where po.ck_parent is null and po.ck_id is not null and pp.ck_id = p.ck_id  
 			) as t 
-	)::text, '[null]'), '[]')::jsonb as children, 
-	coalesce(( 
+	)::text, '[null]'), '[]')::jsonb, 
+	'global_value', coalesce(( 
 		select 
 			jsonb_object_agg(pv.cv_name, pv.cv_value) 
 		from 
 			t_page_variable pv 
 		where 
 			pv.ck_page = p.ck_id 
-	)::text, '{}')::jsonb as global_value, 
-	pav.cn_action as cn_action, 
-	p.cv_url, 
-	p.cv_name, 
-	(jsonb_build_object( 
+	)::text, '{}')::jsonb, 
+	'route', (jsonb_build_object( 
 	'ck_id', p.ck_id, 
 	'ck_parent', p.ck_parent, 
 	'cv_name', p.cv_name, 
@@ -85,7 +86,7 @@ select
 		join t_attr a2 on a2.ck_id = tpa.ck_attr 
 		join t_d_attr_data_type da on da.ck_id = a2.ck_d_data_type 
 		where 
-			tpa.ck_page = p.ck_id)::text, '{}')::jsonb as route 
+			tpa.ck_page = p.ck_id)::text, '{}')::jsonb) as json 
 from 
 	t_page p 
 join temp_tree_page ttp  
@@ -97,7 +98,15 @@ left join t_page_action pae on
 left join t_icon i on 
 	i.ck_id = p.ck_icon
 where p.cr_type = 2 and &FILTER`
-	QUERY_SQL = `select q.ck_id, q.ck_provider, q.cc_query, q.cr_type, q.cr_access, q.cn_action, q.cr_cache, q.cv_cache_key_param
+	QUERY_SQL = `select 
+	UPPER(q.ck_id) as ck_id, 
+	q.ck_provider, 
+	q.cc_query, 
+	q.cr_type, 
+	q.cr_access, 
+	q.cn_action, 
+	q.cr_cache, 
+	q.cv_cache_key_param
 from t_query q where &FILTER`
 	QUERY_ACTION_SQL = `select distinct
 	po.ck_id,
@@ -127,6 +136,25 @@ from t_message m
 where &FILTER`
 )
 
+type AccessType int
+
+const (
+	FreeAccessType AccessType = iota
+	SessionAccessType
+	PoSessionAccessType
+)
+
+func AccessTypeFromString(str string) AccessType {
+	switch str {
+	case "free":
+		return FreeAccessType
+	case "session":
+		return SessionAccessType
+	default:
+		return PoSessionAccessType
+	}
+}
+
 var (
 	SYS_SETTINGS_SQL_ALL   = strings.ReplaceAll(SYS_SETTINGS_SQL, "&FILTER", "true")
 	PAGE_SQL_ALL           = strings.ReplaceAll(PAGE_SQL, "&FILTER", "true")
@@ -136,10 +164,29 @@ var (
 	MODIFY_ACTION_SQL_ALL  = strings.ReplaceAll(MODIFY_ACTION_SQL, "&FILTER", "true")
 	MESSAGE_SQL_ALL        = strings.ReplaceAll(MESSAGE_SQL, "&FILTER", "true")
 	FIND_SYS_SETTINGS_SQL  = strings.ReplaceAll(SYS_SETTINGS_SQL, "&FILTER", "s.ck_id = :id")
-	FIND_PAGE_SQL          = strings.ReplaceAll(PAGE_SQL, "&FILTER", `(p.ck_id = :id or p.cv_url = :url)`)
-	FIND_QUERY_SQL         = strings.ReplaceAll(QUERY_SQL, "&FILTER", "upper(q.ck_id) = upper(:id)")
+	FIND_PAGE_SQL          = strings.ReplaceAll(PAGE_SQL, "&FILTER", `(p.ck_id = :id or p.cv_url = :id)`)
+	FIND_QUERY_SQL         = strings.ReplaceAll(QUERY_SQL, "&FILTER", "upper(q.ck_id) = :id")
 	FIND_QUERY_ACTION_SQL  = strings.ReplaceAll(QUERY_ACTION_SQL, "&FILTER", "po.ck_id = :id")
 	FIND_MODIFY_SQL        = strings.ReplaceAll(MODIFY_SQL, "&FILTER", "po.ck_id = :id")
 	FIND_MODIFY_ACTION_SQL = strings.ReplaceAll(MODIFY_ACTION_SQL, "&FILTER", "po.ck_id = :id")
 	FIND_MESSAGE_SQL       = strings.ReplaceAll(MESSAGE_SQL, "&FILTER", "m.ck_id = :id")
+	ASSESS_DENIED          = assessDenied()
+)
+
+func assessDenied() (res map[string]any) {
+	res = make(map[string]any)
+	err := make(map[string]any)
+	err["513"] = []string{}
+	res["cv_error"] = err
+	return
+}
+
+const (
+	MODIFY_QUERY           = "MODIFY"
+	GET_PAGE_2_QUERY       = "GETMETAMODELPAGE2.0"
+	GET_PAGE_QUERY         = "GETMETAMODELPAGE"
+	GET_PAGE_OBJECT_QUERY  = "GETPAGEOBJECT"
+	GET_PAGE_OBJECTS_QUERY = "MTGETPAGEOBJECTS"
+	META_RESET_CACHE_QUERY = "METARESETCACHE"
+	GET_SYS_SETTINGS_QUERY = "MTGETSYSSETTINGS"
 )

@@ -1,80 +1,28 @@
 package main
 
 import (
-	"fmt"
 	"share"
 	"share/plugin"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"go.octolab.org/sequence"
 )
 
-type IPlugin struct{}
-
-var Plugin = NewPluginInit()
-
-// InitAuthProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitAuthProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// InitContextPlugin implements plugin.PluginInit.
-func (p IPlugin) InitContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, error) {
-	return NewContextPlugin(name, param)
-}
-
-// InitDataPlugin implements plugin.PluginInit.
-func (p IPlugin) InitDataPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// InitProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// Name implements plugin.PluginInit.
-func (p IPlugin) Name() string {
-	return "mock"
-}
-
-// PluginType implements plugin.PluginInit.
-func (p IPlugin) PluginType() plugin.PluginType {
-	return plugin.ContextPluginType
-}
-
-func NewPluginInit() plugin.PluginInit {
-	return IPlugin{}
-}
+var Plugin = plugin.NewNullInitContextPlugin("mock", NewContextPlugin)
 
 type ContextPlugin struct {
+	plugin.ContextPlugin
 	name  string
 	param *share.Config
-}
-
-// Destroy implements plugin.ContextPlugin.
-func (c *ContextPlugin) Destroy() error {
-	return nil
-}
-
-// HandleResult implements plugin.ContextPlugin.
-func (c *ContextPlugin) HandleResult(res *share.Result) (*share.Result, share.ProcessError) {
-	return nil, nil
-}
-
-// Init implements plugin.ContextPlugin.
-func (c *ContextPlugin) Init(reload bool) error {
-	return nil
 }
 
 // InitContext implements plugin.ContextPlugin.
 func (c *ContextPlugin) InitContext(context *plugin.Context) (*share.Result, share.ProcessError) {
 	res := share.NewResult()
-	switch strings.ToLower(context.QueryName) {
-	case "stream":
+	switch context.QueryName {
+	case "STREAM":
 		go func() {
 			for i := range sequence.Simple(10) {
 				m := make(map[string]any)
@@ -85,7 +33,7 @@ func (c *ContextPlugin) InitContext(context *plugin.Context) (*share.Result, sha
 			}
 			close(res.Result)
 		}()
-	case "single":
+	case "SINGLE":
 		context.Action = plugin.SingleAction
 		go func() {
 			m := make(map[string]any)
@@ -95,7 +43,7 @@ func (c *ContextPlugin) InitContext(context *plugin.Context) (*share.Result, sha
 			res.Result <- m
 			close(res.Result)
 		}()
-	case "file":
+	case "FILE":
 		go func() {
 			m := make(map[string]any)
 			m[share.FILE_NAME_COLUMN] = `example.json`
@@ -104,25 +52,25 @@ func (c *ContextPlugin) InitContext(context *plugin.Context) (*share.Result, sha
 			res.Result <- m
 			close(res.Result)
 		}()
-	case "error":
+	case "ERROR":
 		res.Code = share.Error
 		go func() {
 			res.Result <- share.NewGateError(500, "Test error")
 			close(res.Result)
 		}()
-	case "fault":
+	case "FAULT":
 		return nil, share.NewProcessError(999, "Test error")
-	case "db_single":
+	case "DB_SINGLE":
 		context.ProviderName = "mock_database"
 		context.Action = plugin.SingleAction
 		context.Query.SetBody("select 1, now(), '{}'::jsonb")
 		return nil, nil
-	case "db_stream":
+	case "DB_STREAM":
 		context.ProviderName = "mock_database"
 		context.Action = plugin.StreamAction
 		context.Query.SetBody("select * from t_query")
 		return nil, nil
-	case "db_prepare_query":
+	case "DB_PREPARE_QUERY":
 		context.ProviderName = "mock_database"
 		context.Action = plugin.StreamAction
 		context.Query.SetBody(`
@@ -138,7 +86,7 @@ offset &OFFSET rows
  fetch first &FETCH rows only
 `)
 		return nil, nil
-	case "mock_auth":
+	case "MOCK_AUTH":
 		context.ProviderName = "mock_auth"
 		context.Action = plugin.AuthAction
 		context.Query.SetBody("")
@@ -149,18 +97,14 @@ offset &OFFSET rows
 		}()
 	}
 
-	return &res, nil
-}
-
-// Name implements plugin.ContextPlugin.
-func (c *ContextPlugin) Name() string {
-	return c.name
+	return res, nil
 }
 
 func NewContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, error) {
 	contextPlugin := ContextPlugin{
-		name:  name,
-		param: param,
+		ContextPlugin: plugin.NewNullContextPlugin(name, param),
+		name:          name,
+		param:         param,
 	}
 	return &contextPlugin, nil
 }

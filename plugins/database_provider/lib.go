@@ -1,64 +1,25 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"share"
 	"share/db"
 	"share/plugin"
+	"share/utils"
+	"time"
+
+	"go.uber.org/zap"
 )
 
-type IPlugin struct{}
-
-var Plugin = NewPluginInit()
-
-// InitAuthProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitAuthProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// InitContextPlugin implements plugin.PluginInit.
-func (p IPlugin) InitContextPlugin(name string, param *share.Config) (plugin.ContextPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// InitDataPlugin implements plugin.PluginInit.
-func (p IPlugin) InitDataPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
-	return nil, fmt.Errorf("unimplemented %s", name)
-}
-
-// InitProviderPlugin implements plugin.PluginInit.
-func (p IPlugin) InitProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin, error) {
-	return NewProviderPlugin(name, param)
-}
-
-// Name implements plugin.PluginInit.
-func (p IPlugin) Name() string {
-	return "database"
-}
-
-// PluginType implements plugin.PluginInit.
-func (p IPlugin) PluginType() plugin.PluginType {
-	return plugin.ProviderPluginType
-}
-
-func NewPluginInit() plugin.PluginInit {
-	return IPlugin{}
-}
+var Plugin = plugin.NewNullInitProviderPlugin("database", NewProviderPlugin)
 
 type ProviderPlugin struct {
+	plugin.ProviderPlugin
 	name       string
 	param      *share.Config
 	dataSource db.DataSource
-}
-
-// Destroy implements plugin.ProviderPlugin.
-func (p *ProviderPlugin) Destroy() error {
-	return nil
-}
-
-// Init implements plugin.ProviderPlugin.
-func (p *ProviderPlugin) Init(reload bool) error {
-	return nil
+	timeout    time.Duration
 }
 
 // InitContext implements plugin.ProviderPlugin.
@@ -71,46 +32,43 @@ func (p *ProviderPlugin) InitContext(context *plugin.Context) share.ProcessError
 	return nil
 }
 
-// Name implements plugin.ProviderPlugin.
-func (p *ProviderPlugin) Name() string {
-	return p.name
-}
-
 // ProcessSingle implements plugin.ProviderPlugin.
-func (p *ProviderPlugin) ProcessSingle(context *plugin.Context) (*share.Result, share.ProcessError) {
-	res := share.NewResult()
+func (p *ProviderPlugin) ProcessSingle(ctx *plugin.Context) (res *share.Result, e share.ProcessError) {
 	var (
 		r   *db.ResultConnection
 		err error
 	)
-	context.Logger.Trace().Msgf("Run ProcessSingle Query %v", context.Query)
-	if conn := context.Query.GetConnection(); conn != nil {
-		r, err = (*conn).HandleResultWithQuery(context.Ctx, context.Query, db.OptionHandler{IsStream: false})
+	ctx.Logger.Log(share.TraceLevel, "Run ProcessSingle Query", zap.Any("query", ctx.Query))
+	ctxtimeout, cancel := context.WithTimeout(context.Background(), p.timeout)
+	if conn := ctx.Query.GetConnection(); conn != nil {
+		r, err = (*conn).HandleResultWithQuery(ctxtimeout, ctx.Query, db.OptionHandler{IsStream: false})
 	} else {
-		r, err = p.dataSource.HandleResultWithQuery(context.Ctx, context.Query, db.OptionHandler{IsStream: false})
+		r, err = p.dataSource.HandleResultWithQuery(ctxtimeout, ctx.Query, db.OptionHandler{IsStream: false})
 	}
 
 	if err != nil {
+		defer cancel()
 		return nil, share.NewProcessError(500, err.Error())
 	}
+	res = share.NewResult()
 	go func() {
+		defer cancel()
 		for val := range r.Result {
 			res.Result <- val
 		}
 		close(res.Result)
 	}()
 	res.Metadata = r.Metadata
-	return &res, nil
+	return res, nil
 }
 
 // ProcessStream implements plugin.ProviderPlugin.
-func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (*share.Result, share.ProcessError) {
-	res := share.NewResult()
+func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (res *share.Result, e share.ProcessError) {
 	var (
 		r   *db.ResultConnection
 		err error
 	)
-	context.Logger.Trace().Msgf("Run ProcessStream Query %v", context.Query)
+	context.Logger.Log(share.TraceLevel, "Run ProcessStream Query", zap.Any("query", context.Query))
 	if conn := context.Query.GetConnection(); conn != nil {
 		r, err = (*conn).HandleResultWithQuery(context.Ctx, context.Query, db.OptionHandler{IsStream: true})
 	} else {
@@ -120,6 +78,7 @@ func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (*share.Result, 
 	if err != nil {
 		return nil, share.NewProcessError(500, err.Error())
 	}
+	res = share.NewResult()
 	go func() {
 		for val := range r.Result {
 			res.Result <- val
@@ -127,8 +86,10 @@ func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (*share.Result, 
 		close(res.Result)
 	}()
 	res.Metadata = r.Metadata
-	return &res, nil
+	return res, nil
 }
+
+var DEFAULT_TIMEOUT time.Duration = time.Minute * 30
 
 func NewProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin, error) {
 	ds, ok := param.GetString("db.dataSource")
@@ -139,10 +100,13 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin,
 	if err != nil {
 		return nil, err
 	}
+	timeout, _ := param.GetString("timeout")
 	pl := ProviderPlugin{
-		name:       name,
-		param:      param,
-		dataSource: dataSource,
+		ProviderPlugin: plugin.NewNullProviderPlugin(name, param),
+		name:           name,
+		param:          param,
+		dataSource:     dataSource,
+		timeout:        utils.ParseDuration(timeout, DEFAULT_TIMEOUT),
 	}
 	return &pl, nil
 }

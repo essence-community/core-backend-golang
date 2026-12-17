@@ -74,6 +74,35 @@ func (p *PostgresConnection) HandleResultWithQuery(context context.Context, quer
 	return handleResultWithQuery(context, conn, query, option)
 }
 
+func (p *PostgresConnection) HandleSingleWithQuery(context context.Context, query Query, option OptionHandler) (res map[string]any, ok bool, err error) {
+	conn := p.Conn.Conn()
+	if p.tx != nil {
+		conn = p.tx.Conn()
+	}
+
+	arr, err := handleArrayWithQuery(context, conn, query, option)
+
+	if err != nil {
+		return
+	}
+
+	if len(arr) == 0 {
+		return res, false, nil
+	}
+
+	res = arr[0]
+
+	return res, true, nil
+}
+
+func (p *PostgresConnection) HandleArrayWithQuery(context context.Context, query Query, option OptionHandler) ([]map[string]any, error) {
+	conn := p.Conn.Conn()
+	if p.tx != nil {
+		conn = p.tx.Conn()
+	}
+	return handleArrayWithQuery(context, conn, query, option)
+}
+
 // Release implements Connection.
 func (p *PostgresConnection) Release() error {
 	p.Conn.Release()
@@ -148,6 +177,44 @@ func (p *Postgres) HandleResultWithQuery(context context.Context, query Query, o
 		conn.Release()
 	}()
 	return
+}
+
+// HandleArrayWithQuery implements DataSource.
+func (p *Postgres) HandleArrayWithQuery(context context.Context, query Query, option OptionHandler) (res []map[string]any, err error) {
+	conn, err := p.Pool.Acquire(context)
+
+	if err != nil {
+		return
+	}
+
+	res, err = handleArrayWithQuery(context, conn.Conn(), query, option)
+
+	if err != nil {
+		return
+	}
+
+	return res, nil
+}
+
+// HandleSingleWithQuery implements DataSource.
+func (p *Postgres) HandleSingleWithQuery(context context.Context, query Query, option OptionHandler) (res map[string]any, ok bool, err error) {
+	conn, err := p.Pool.Acquire(context)
+
+	if err != nil {
+		return
+	}
+
+	arr, err := handleArrayWithQuery(context, conn.Conn(), query, option)
+
+	if err != nil {
+		return
+	}
+
+	if len(arr) == 0 {
+		return nil, false, nil
+	}
+
+	return arr[0], true, nil
 }
 
 func replaceQueryParam(query Query) (string, []any) {
@@ -260,6 +327,25 @@ func handleResultWithQuery(context context.Context, conn *pgx.Conn, query Query,
 		}
 		close(res.Result)
 	}()
+
+	return res, nil
+}
+
+func handleArrayWithQuery(context context.Context, conn *pgx.Conn, query Query, option OptionHandler) ([]map[string]any, error) {
+	res := make([]map[string]any, 0)
+	queryStr, args := replaceQueryParam(query)
+
+	rows, err := conn.Query(context, queryStr, args...)
+
+	if err != nil {
+		return res, err
+	}
+
+	for rows.Next() {
+		if val, err := rowToMap(rows); err == nil {
+			res = append(res, val)
+		}
+	}
 
 	return res, nil
 }
