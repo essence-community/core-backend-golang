@@ -1,11 +1,14 @@
 go 1.24.2
 
 use (
+	./plugins/core_auth_pg
 	./plugins/database_provider
 	./plugins/essence_context
+	./plugins/json_row_column_extractor
 	./plugins/mock_auth_provider
 	./plugins/mock_context
 	./plugins/prepare_query_data
+	./plugins/pq_default_pagination
 	./plugins/probe_context
 	./share
 	./ungate

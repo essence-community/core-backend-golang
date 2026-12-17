@@ -80,3 +80,38 @@ c:
 	assert.Equal(t, 2, obj.B)
 	assert.Equal(t, 3, obj.C)
 }
+
+func TestConfigArrayRoundTrip(t *testing.T) {
+	c := share.NewConfig()
+	if err := c.LoadYamlString(`
+plugin:
+  event:
+    - name: a
+      plugin: ev
+      disable: true
+      parameter:
+        k: v
+`); err != nil {
+		t.Fatal(err)
+	}
+	arr, ok := c.GetConfigArray("plugin.event")
+	if !ok || len(arr) != 1 {
+		t.Fatalf("array %v %d", ok, len(arr))
+	}
+	name, _ := arr[0].GetString("name")
+	plugin, _ := arr[0].GetString("plugin")
+	if name != "a" || plugin != "ev" {
+		t.Fatalf("name %q plugin %q", name, plugin)
+	}
+	dis, ok := arr[0].GetBool("disable")
+	if !ok || !dis {
+		t.Fatalf("disable %v %v", dis, ok)
+	}
+	param, ok := arr[0].GetConfig("parameter")
+	if !ok {
+		t.Fatal("parameter")
+	}
+	if k, ok := param.GetString("k"); !ok || k != "v" {
+		t.Fatalf("k %q %v", k, ok)
+	}
+}

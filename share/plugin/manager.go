@@ -55,6 +55,8 @@ type PluginInit interface {
 	InitProviderPlugin(name string, param *share.Config) (ProviderPlugin, error)         // Инициализация плагина провайдера
 	InitAuthProviderPlugin(name string, param *share.Config) (AuthProviderPlugin, error) // Инициализация плагина аутентификации
 	InitDataPlugin(name string, param *share.Config) (DataPlugin, error)                 // Инициализация плагина данных
+	InitEventPlugin(name string, param *share.Config) (EventPlugin, error)               // Инициализация плагина событий
+	InitSchedulerPlugin(name string, param *share.Config) (SchedulerPlugin, error)       // Инициализация плагина планировщика
 }
 
 // NullInitPlugin - реализация PluginInit с поддержкой только одного типа плагина
@@ -66,6 +68,8 @@ type NullInitPlugin struct {
 	initProviderPlugin     InitProviderPlugin     // Функция инициализации плагина провайдера
 	initAuthProviderPlugin InitAuthProviderPlugin // Функция инициализации плагина аутентификации
 	initDataPlugin         InitDataPlugin         // Функция инициализации плагина данных
+	initEventPlugin        InitEventPlugin        // Функция инициализации плагина событий
+	initSchedulerPlugin    InitSchedulerPlugin    // Функция инициализации плагина планировщика
 }
 
 // InitAuthProviderPlugin реализует PluginInit.InitAuthProviderPlugin
@@ -86,6 +90,16 @@ func (n *NullInitPlugin) InitDataPlugin(name string, param *share.Config) (DataP
 // InitProviderPlugin реализует PluginInit.InitProviderPlugin
 func (n *NullInitPlugin) InitProviderPlugin(name string, param *share.Config) (ProviderPlugin, error) {
 	return n.initProviderPlugin(name, param)
+}
+
+// InitEventPlugin реализует PluginInit.InitEventPlugin
+func (n *NullInitPlugin) InitEventPlugin(name string, param *share.Config) (EventPlugin, error) {
+	return n.initEventPlugin(name, param)
+}
+
+// InitSchedulerPlugin реализует PluginInit.InitSchedulerPlugin
+func (n *NullInitPlugin) InitSchedulerPlugin(name string, param *share.Config) (SchedulerPlugin, error) {
+	return n.initSchedulerPlugin(name, param)
 }
 
 // Name реализует PluginInit.Name
@@ -138,6 +152,8 @@ func NewNullInitContextPlugin(name string, fun InitContextPlugin) PluginInit {
 		initProviderPlugin:     NullInitProviderPlugin,
 		initAuthProviderPlugin: NullInitAuthProviderPlugin,
 		initDataPlugin:         NullInitDataPlugin,
+		initEventPlugin:        NullInitEventPlugin,
+		initSchedulerPlugin:    NullInitSchedulerPlugin,
 	}
 }
 
@@ -157,6 +173,8 @@ func NewNullInitDataPlugin(name string, fun InitDataPlugin) PluginInit {
 		initProviderPlugin:     NullInitProviderPlugin,
 		initAuthProviderPlugin: NullInitAuthProviderPlugin,
 		initDataPlugin:         fun,
+		initEventPlugin:        NullInitEventPlugin,
+		initSchedulerPlugin:    NullInitSchedulerPlugin,
 	}
 }
 
@@ -176,6 +194,8 @@ func NewNullInitProviderPlugin(name string, fun InitProviderPlugin) PluginInit {
 		initProviderPlugin:     fun,
 		initAuthProviderPlugin: NullInitAuthProviderPlugin,
 		initDataPlugin:         NullInitDataPlugin,
+		initEventPlugin:        NullInitEventPlugin,
+		initSchedulerPlugin:    NullInitSchedulerPlugin,
 	}
 }
 
@@ -195,5 +215,35 @@ func NewNullInitAuthProviderPlugin(name string, fun InitAuthProviderPlugin) Plug
 		initProviderPlugin:     NullInitProviderPlugin,
 		initAuthProviderPlugin: fun,
 		initDataPlugin:         NullInitDataPlugin,
+		initEventPlugin:        NullInitEventPlugin,
+		initSchedulerPlugin:    NullInitSchedulerPlugin,
+	}
+}
+
+// NewNullInitEventPlugin создает NullInitPlugin только для событий.
+func NewNullInitEventPlugin(name string, fun InitEventPlugin) PluginInit {
+	return &NullInitPlugin{
+		name:                   name,
+		pluginType:             EventPluginType,
+		initContextPlugin:      NullInitContextPlugin,
+		initProviderPlugin:     NullInitProviderPlugin,
+		initAuthProviderPlugin: NullInitAuthProviderPlugin,
+		initDataPlugin:         NullInitDataPlugin,
+		initEventPlugin:        fun,
+		initSchedulerPlugin:    NullInitSchedulerPlugin,
+	}
+}
+
+// NewNullInitSchedulerPlugin создает NullInitPlugin только для планировщика.
+func NewNullInitSchedulerPlugin(name string, fun InitSchedulerPlugin) PluginInit {
+	return &NullInitPlugin{
+		name:                   name,
+		pluginType:             SchedulerPluginType,
+		initContextPlugin:      NullInitContextPlugin,
+		initProviderPlugin:     NullInitProviderPlugin,
+		initAuthProviderPlugin: NullInitAuthProviderPlugin,
+		initDataPlugin:         NullInitDataPlugin,
+		initEventPlugin:        NullInitEventPlugin,
+		initSchedulerPlugin:    fun,
 	}
 }

@@ -533,9 +533,9 @@ func FlatMapToValue(allCache *ValueMap, key string, isModify bool, obj Value) Va
 						return cache
 					}
 				}
-				return &val
+				return val
 			}
-			return &v
+			return v
 		}
 	}
 

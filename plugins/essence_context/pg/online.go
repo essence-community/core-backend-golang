@@ -14,7 +14,6 @@ type ContextOnlinePlugin struct {
 	name       string
 	param      *share.Config
 	dataSource db.DataSource
-	isCache    bool
 }
 
 func (c *ContextOnlinePlugin) findQuery(context *plugin.Context) (res *share.Result, data *utils.ValueMap, err share.ProcessError) {
@@ -33,6 +32,10 @@ func (c *ContextOnlinePlugin) findQuery(context *plugin.Context) (res *share.Res
 }
 
 func (c *ContextOnlinePlugin) initQuery(data *utils.ValueMap, context *plugin.Context) (res *share.Result, err share.ProcessError) {
+	return c.initQueryWith(data, context, c.findQueryAction)
+}
+
+func (c *ContextOnlinePlugin) initQueryWith(data *utils.ValueMap, context *plugin.Context, actions func(*plugin.Context) []string) (res *share.Result, err share.ProcessError) {
 	accessStr, _ := data.GetString("cr_access")
 	access := AccessTypeFromString(accessStr)
 	if context.Session == nil && access != FreeAccessType {
@@ -55,7 +58,7 @@ func (c *ContextOnlinePlugin) initQuery(data *utils.ValueMap, context *plugin.Co
 	}
 	if access == PoSessionAccessType {
 		isDenied := true
-		for _, val := range c.findQueryAction(context) {
+		for _, val := range actions(context) {
 			if slices.Contains(context.Session.Action, val) {
 				isDenied = false
 				break
@@ -65,10 +68,6 @@ func (c *ContextOnlinePlugin) initQuery(data *utils.ValueMap, context *plugin.Co
 			res = assessDeniedRes()
 			return
 		}
-	}
-	if c.isCache {
-		context.ResponseMetadata["cache"], _ = data.GetString("cr_cache")
-		context.ResponseMetadata["cache_key_param"], _ = data.GetStringArray("cv_cache_key_param")
 	}
 	queryStr, _ := data.GetString("cc_query")
 	context.Query.SetBody(queryStr)
@@ -111,6 +110,10 @@ func (c *ContextOnlinePlugin) findModify(context *plugin.Context) (res *share.Re
 }
 
 func (c *ContextOnlinePlugin) initModify(data *utils.ValueMap, context *plugin.Context) (res *share.Result, err share.ProcessError) {
+	return c.initModifyWith(data, context, c.findModifyAction)
+}
+
+func (c *ContextOnlinePlugin) initModifyWith(data *utils.ValueMap, context *plugin.Context, actions func(*plugin.Context) []string) (res *share.Result, err share.ProcessError) {
 	if context.Session == nil {
 		err = error_gate.REQUIRED_AUTH
 		return
@@ -123,7 +126,7 @@ func (c *ContextOnlinePlugin) initModify(data *utils.ValueMap, context *plugin.C
 	}
 
 	isDenied := true
-	for _, val := range c.findModifyAction(context) {
+	for _, val := range actions(context) {
 		if slices.Contains(context.Session.Action, val) {
 			isDenied = false
 			break
@@ -193,22 +196,34 @@ func (c *ContextOnlinePlugin) findPageAll(context *plugin.Context) (res *share.R
 	return
 }
 
-func (c *ContextOnlinePlugin) findPage(context *plugin.Context, pageId string) (res *PageObject, err share.ProcessError) {
+func (c *ContextOnlinePlugin) loadPage(context *plugin.Context, pageId string) (map[string]any, share.ProcessError) {
 	query := db.NewQuery(FIND_PAGE_SQL)
 	input := (*query.GetInput())
 	input["id"] = pageId
 	arr, exist, e := c.dataSource.HandleSingleWithQuery(context.Ctx, query, db.NewOptionHandler())
 	if e != nil || !exist {
-		return
+		return nil, nil
 	}
-	data := utils.NewValueMapDisabledFormattedWithAnyData(arr)
+	return arr, nil
+}
+
+func (c *ContextOnlinePlugin) findPage(context *plugin.Context, pageId string) (res *PageObject, err share.ProcessError) {
+	arr, err := c.loadPage(context, pageId)
+	if arr == nil || err != nil {
+		return nil, err
+	}
+	res = finishPage(context, arr)
+	return
+}
+
+func finishPage(context *plugin.Context, row map[string]any) *PageObject {
+	data := utils.NewValueMapDisabledFormattedWithAnyData(row)
 	pageObject := PageObject{}
 	data.GetValueToAny("", &pageObject)
 	if slices.Contains(context.Session.Action, pageObject.Action) {
-		return
+		return nil
 	}
-	res = &pageObject
-	return
+	return &pageObject
 }
 
 // Destroy implements plugin.ContextPlugin.
@@ -254,7 +269,6 @@ func NewOnlineContextPlugin(name string, param *share.Config, dataSource db.Data
 		name:       name,
 		param:      param,
 		dataSource: dataSource,
-		isCache:    false,
 	}
 	return contextPlugin, nil
 }

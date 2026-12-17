@@ -1,13 +1,19 @@
 package http
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"os/signal"
 	"share"
 	"share/utils"
 	"strconv"
+	"syscall"
 	"time"
 	"ungate/http/ctrl"
+	uplugin "ungate/plugin"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -19,6 +25,9 @@ func Init() error {
 	gin.SetMode(gin.ReleaseMode)
 	Router = gin.New()
 	if err := ctrl.LoadRouterContext(Router); err != nil {
+		return err
+	}
+	if err := uplugin.GetPluginManager().StartRuntime(); err != nil {
 		return err
 	}
 	conf := share.GetConfig()
@@ -36,8 +45,20 @@ func Init() error {
 		WriteTimeout:   utils.ParseDuration(write, time.Duration(3600000)),
 		MaxHeaderBytes: utils.ParseSize(size, 1<<20),
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := s.Shutdown(shutCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			zap.L().Error("shutdown server", zap.Error(err))
+		}
+	}()
 	zap.L().Info("Run Server", zap.Int("port", port))
-	if err := s.ListenAndServe(); err != nil {
+	err := s.ListenAndServe()
+	uplugin.GetPluginManager().StopRuntime()
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("failed to start server: %v", err)
 	}
 	return nil

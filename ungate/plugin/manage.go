@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/robfig/cron/v3"
 	"go.uber.org/zap"
 )
 
@@ -24,6 +25,12 @@ type PluginManager struct {
 	contextPlugins        map[string]splugin.PluginInit
 	providerPlugins       map[string]splugin.PluginInit
 	authProviderPlugins   map[string]splugin.PluginInit
+	eventPlugins          map[string]splugin.PluginInit
+	schedulerPlugins      map[string]splugin.PluginInit
+	initedEvents          []splugin.EventPlugin
+	initedSchedulers      []splugin.SchedulerPlugin
+	schedCron             *cron.Cron
+	schedIDs              []cron.EntryID
 	initedDataPlugins     map[string]splugin.DataPlugin
 	initedContextPlugins  map[string]splugin.ContextPlugin
 	initedProviderPlugins map[string]*PluginProvider
@@ -35,10 +42,34 @@ func NewPluginManager() PluginManager {
 		contextPlugins:        make(map[string]splugin.PluginInit),
 		providerPlugins:       make(map[string]splugin.PluginInit),
 		authProviderPlugins:   make(map[string]splugin.PluginInit),
+		eventPlugins:          make(map[string]splugin.PluginInit),
+		schedulerPlugins:      make(map[string]splugin.PluginInit),
 		initedDataPlugins:     make(map[string]splugin.DataPlugin),
 		initedContextPlugins:  make(map[string]splugin.ContextPlugin),
 		initedProviderPlugins: make(map[string]*PluginProvider),
 	}
+}
+
+// register кладёт загруженный плагин в карту своего типа.
+// Вызывается под Lock из Init. Неизвестный тип — ошибка.
+func (c *PluginManager) register(p splugin.PluginInit) error {
+	switch p.PluginType() {
+	case splugin.DataPluginType:
+		c.dataPlugins[p.Name()] = p
+	case splugin.ContextPluginType:
+		c.contextPlugins[p.Name()] = p
+	case splugin.ProviderPluginType:
+		c.providerPlugins[p.Name()] = p
+	case splugin.AuthProviderPluginType:
+		c.authProviderPlugins[p.Name()] = p
+	case splugin.EventPluginType:
+		c.eventPlugins[p.Name()] = p
+	case splugin.SchedulerPluginType:
+		c.schedulerPlugins[p.Name()] = p
+	default:
+		return fmt.Errorf("unknown plugin type %d name %s", p.PluginType(), p.Name())
+	}
+	return nil
 }
 
 var globalPluginManager = NewPluginManager()
@@ -186,4 +217,144 @@ func (c *PluginManager) IsAuthProviderPlugin(namePlugin string) bool {
 		return true
 	}
 	return false
+}
+
+// StartRuntime поднимает plugin.event и plugin.scheduler после загрузки каталога.
+// Ошибка одной записи пишется в лог и не останавливает остальные.
+func (c *PluginManager) StartRuntime() error {
+	c.Lock()
+	defer c.Unlock()
+	c.startEvents()
+	c.startSchedulers()
+	if c.schedCron != nil {
+		c.schedCron.Start()
+	}
+	return nil
+}
+
+// StopRuntime вызывает Destroy у запущенных event и scheduler.
+func (c *PluginManager) StopRuntime() {
+	c.Lock()
+	defer c.Unlock()
+	if c.schedCron != nil {
+		<-c.schedCron.Stop().Done()
+		for _, id := range c.schedIDs {
+			c.schedCron.Remove(id)
+		}
+		c.schedIDs = nil
+	}
+	for _, p := range c.initedSchedulers {
+		if err := p.Destroy(); err != nil {
+			zap.L().Error("destroy scheduler plugin", zap.String("name", p.Name()), zap.Error(err))
+		}
+	}
+	c.initedSchedulers = nil
+	for _, p := range c.initedEvents {
+		if err := p.Destroy(); err != nil {
+			zap.L().Error("destroy event plugin", zap.String("name", p.Name()), zap.Error(err))
+		}
+	}
+	c.initedEvents = nil
+}
+
+func (c *PluginManager) startEvents() {
+	eachEnabled("plugin.event", func(name, pluginName string, conf *share.Config) {
+		pl, ok := c.eventPlugins[pluginName]
+		if !ok {
+			zap.L().Error("event plugin not found", zap.String("name", name), zap.String("plugin", pluginName))
+			return
+		}
+		param, _ := conf.GetConfig("parameter")
+		p, err := pl.InitEventPlugin(name, param)
+		if err != nil {
+			zap.L().Error("init event plugin", zap.String("name", name), zap.Error(err))
+			return
+		}
+		if err = p.Init(false); err != nil {
+			zap.L().Error("init event plugin", zap.String("name", name), zap.Error(err))
+			return
+		}
+		c.initedEvents = append(c.initedEvents, p)
+	})
+}
+
+func (c *PluginManager) startSchedulers() {
+	eachEnabled("plugin.scheduler", func(name, pluginName string, conf *share.Config) {
+		pl, ok := c.schedulerPlugins[pluginName]
+		if !ok {
+			zap.L().Error("scheduler plugin not found", zap.String("name", name), zap.String("plugin", pluginName))
+			return
+		}
+		param, _ := conf.GetConfig("parameter")
+		p, err := pl.InitSchedulerPlugin(name, param)
+		if err != nil {
+			zap.L().Error("init scheduler plugin", zap.String("name", name), zap.Error(err))
+			return
+		}
+		if err = p.Init(false); err != nil {
+			zap.L().Error("init scheduler plugin", zap.String("name", name), zap.Error(err))
+			return
+		}
+		c.initedSchedulers = append(c.initedSchedulers, p)
+		if err = c.schedule(conf, p); err != nil {
+			zap.L().Error("scheduler cron", zap.String("name", name), zap.Error(err))
+		}
+	})
+}
+
+func (c *PluginManager) schedule(conf *share.Config, p splugin.SchedulerPlugin) error {
+	enable, ok := conf.GetBool("enable")
+	if !ok || !enable {
+		return nil
+	}
+	spec, _ := conf.GetString("cron")
+	if spec == "" {
+		return nil
+	}
+	if c.schedCron == nil {
+		c.schedCron = cron.New(cron.WithParser(cron.NewParser(
+			cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow,
+		)))
+	}
+	lock, err := parseShedLock(p.Name(), conf)
+	if err != nil {
+		return err
+	}
+	if lock != nil {
+		if err = lock.open(); err != nil {
+			return err
+		}
+	}
+	job := p.Execute
+	if lock != nil {
+		job = func() { lock.run(p.Execute) }
+	}
+	var id cron.EntryID
+	id, err = c.schedCron.AddFunc(spec, job)
+	if err != nil {
+		return err
+	}
+	c.schedIDs = append(c.schedIDs, id)
+	return nil
+}
+
+func eachEnabled(key string, fn func(name, pluginName string, conf *share.Config)) {
+	arr, ok := share.GetConfig().GetConfigArray(key)
+	if !ok {
+		return
+	}
+	for _, conf := range arr {
+		if disable, ok := conf.GetBool("disable"); ok && disable {
+			continue
+		}
+		name, ok := conf.GetString("name")
+		if !ok {
+			continue
+		}
+		pluginName, ok := conf.GetString("plugin")
+		if !ok {
+			continue
+		}
+		fn(name, pluginName, conf)
+	}
 }

@@ -218,6 +218,10 @@ func (p *Postgres) HandleSingleWithQuery(context context.Context, query Query, o
 }
 
 func replaceQueryParam(query Query) (string, []any) {
+	return bindParams(query, "$")
+}
+
+func bindParams(query Query, prefix string) (string, []any) {
 	arr := make([]any, 0)
 	res := query.GetBody()
 	param := make(map[string]any)
@@ -272,7 +276,7 @@ func replaceQueryParam(query Query) (string, []any) {
 			} else {
 				arr = append(arr, "")
 			}
-			return fmt.Sprintf("$%d", len(arr))
+			return fmt.Sprintf("%s%d", prefix, len(arr))
 		}
 		return s
 	})

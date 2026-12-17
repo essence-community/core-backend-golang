@@ -142,8 +142,9 @@ func (d *DataSourceManager) GetDataSource(name string) (DataSource, error) {
 		return nil, fmt.Errorf("%s", "Not found empty name data source")
 	}
 	d.Lock()
-	if ds, ok := d.dataSource[name]; ok {
-		d.Unlock()
+	ds, ok := d.dataSource[name]
+	d.Unlock()
+	if ok {
 		return ds, nil
 	}
 	if arr, ok := share.GetConfig().GetConfigArray("dataSource"); ok {
@@ -153,7 +154,6 @@ func (d *DataSourceManager) GetDataSource(name string) (DataSource, error) {
 			}
 			if nameKey, ok := conf.GetString("name"); ok && strings.Compare(nameKey, name) == 0 {
 				if typeDBString, ok := conf.GetString("type"); ok {
-					d.Unlock()
 					return d.AddDataSource(name, FromString(typeDBString), conf)
 				}
 			}
@@ -177,13 +177,11 @@ func getPlugin(name string, typeDs DBType, param *share.Config) (DataSource, err
 	// Пока что возвращаем nil и отсутствие ошибки
 	switch typeDs {
 	case PostgresType:
-		// Инициализация PostgreSQL плагина
 		return NewPostgres(name, param)
 	case OracleType:
-		// Инициализация Oracle плагина
-		return nil, nil
+		return NewOracle(name, param)
 	default:
-		return nil, nil
+		return nil, fmt.Errorf("unknown data source type")
 	}
 }
 
@@ -206,6 +204,9 @@ func (d *DataSourceManager) AddDataSource(name string, typeDs DBType, param *sha
 	ds, err := getPlugin(name, typeDs, param)
 	if err != nil {
 		return nil, err
+	}
+	if ds == nil {
+		return nil, fmt.Errorf("empty data source %s", name)
 	}
 	d.dataSource[name] = ds
 	return ds, nil

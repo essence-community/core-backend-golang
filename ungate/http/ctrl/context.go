@@ -633,6 +633,17 @@ func HandleContext(ctx *gin.Context, rctx *RouterContext) (res *share.Result, co
 	if err != nil || (res != nil && res.Code == share.Break) {
 		return
 	}
+	if res != nil {
+		if res.Metadata == nil {
+			res.Metadata = map[string]any{}
+		}
+		if key, ok := context.ResponseMetadata["cache_key"]; ok {
+			res.Metadata["cache_key"] = key
+		}
+		if mode, ok := context.ResponseMetadata["cache"]; ok {
+			res.Metadata["cache"] = mode
+		}
+	}
 	r, err := rctx.ContextPlugin.HandleResult(res)
 	if err != nil {
 		return

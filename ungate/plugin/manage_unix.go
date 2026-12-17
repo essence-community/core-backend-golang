@@ -49,17 +49,8 @@ func (c *PluginManager) Init() error {
 				plugin = *pl
 			}
 
-			switch plugin.PluginType() {
-			case splugin.DataPluginType:
-				c.dataPlugins[plugin.Name()] = plugin
-			case splugin.ContextPluginType:
-				c.contextPlugins[plugin.Name()] = plugin
-			case splugin.ProviderPluginType:
-				c.providerPlugins[plugin.Name()] = plugin
-			case splugin.AuthProviderPluginType:
-				c.authProviderPlugins[plugin.Name()] = plugin
-			default:
-				return fmt.Errorf("unknown plugin type %d name %s", plugin.PluginType(), plugin.Name())
+			if err := c.register(plugin); err != nil {
+				return err
 			}
 		}
 	}
