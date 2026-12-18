@@ -9,6 +9,7 @@ use (
 	./plugins/essence_report_integration
 	./plugins/extractor_file_to_json
 	./plugins/grid_to_excel
+	./plugins/integration_context
 	./plugins/json_row_column_extractor
 	./plugins/mock_auth_provider
 	./plugins/mock_context
