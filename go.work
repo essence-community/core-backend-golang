@@ -1,6 +1,8 @@
 go 1.24.2
 
 use (
+	./plugins/ad_auth
+	./plugins/auth_crm_ws
 	./plugins/assets_storage
 	./plugins/core_auth_pg
 	./plugins/database_provider
@@ -9,17 +11,25 @@ use (
 	./plugins/essence_report_integration
 	./plugins/extractor_file_to_json
 	./plugins/grid_to_excel
+	./plugins/grpc_transform_proxy
 	./plugins/integration_context
+	./plugins/keycloak_auth
 	./plugins/json_row_column_extractor
 	./plugins/mock_auth_provider
 	./plugins/mock_context
 	./plugins/module_storage
 	./plugins/opa_render
 	./plugins/patcher
+	./plugins/pko_auth
 	./plugins/prepare_query_data
+	./plugins/proxy_transparent
 	./plugins/pq_default_pagination
 	./plugins/probe_context
+	./plugins/redis
+	./plugins/rest_essence_proxy
+	./plugins/rest_transform_proxy
 	./plugins/s3_storage
+	./plugins/token_bearer_auth
 	./plugins/uspo_integration
 	./share
 	./ungate

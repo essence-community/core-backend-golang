@@ -161,8 +161,64 @@ func newCtx(store *memStore) plugin.Context {
 	return ctx
 }
 
+func TestOracle(t *testing.T) {
+	store := &memStore{}
+	ds := &fakeDS{typ: db.OracleType, ok: true, row: map[string]any{
+		"ck_id":      "7",
+		"cv_login":   "ora",
+		"ca_actions": []any{10, 20},
+	}}
+	pl := pluginWith(store, ds, "")
+	ctx := newCtx(store)
+	ctx.Action = plugin.StreamAction
+	if err := pl.InitContext(&ctx); err != error_gate.UNSUPPORTED_METHOD {
+		t.Fatalf("action %v", err)
+	}
+	ctx.Action = plugin.AuthAction
+	ctx.Query = db.NewQuery("")
+	if err := pl.InitContext(&ctx); err != error_gate.NOTFOUND_QUERY {
+		t.Fatalf("empty %v", err)
+	}
+	ctx.Query = db.NewQuery("select 1")
+	if err := pl.InitContext(&ctx); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := pl.ProcessAuth(&ctx)
+	if err != nil || sess.Id != "7" || sess.Login != "ora" || strings.Join(sess.Action, ",") != "10,20" {
+		t.Fatalf("sess %+v err %v", sess, err)
+	}
+	if sess.Data["cv_login"] != "ora" {
+		t.Fatalf("data %#v", sess.Data)
+	}
+
+	calls := ds.calls
+	ctx = newCtx(store)
+	ctx.RequestHeaders.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte("ora:pw")))
+	ctx.Params["connect_guest"] = true
+	pl.guest = "guest-1"
+	if e := pl.AfterSessionInit(&ctx); e != nil || ctx.Session != nil || ds.calls != calls {
+		t.Fatalf("header sess %v calls %d err %v", ctx.Session, ds.calls, e)
+	}
+
+	ds.arrays = [][]map[string]any{
+		{{"ck_id": "7", "cv_login": "ora", "cv_name": "O"}},
+		{{"ck_user": "7", "ck_d_action": 10}},
+	}
+	if e := pl.InitSessionStore(store); e != nil {
+		t.Fatal(e)
+	}
+	if len(store.users) != 1 || store.users[0]["cv_login"] != "ora" {
+		t.Fatalf("users %#v", store.users)
+	}
+	got, _ := store.users[0]["ca_actions"].([]any)
+	if len(got) != 1 || got[0] != 10 {
+		t.Fatalf("actions %#v", store.users[0]["ca_actions"])
+	}
+}
+
 type memStore struct {
-	n int
+	n     int
+	users []map[string]any
 }
 
 func (m *memStore) CreateSession(id string, provider string, duration time.Duration, data map[string]any) (*share.Session, bool) {
@@ -180,7 +236,10 @@ func (m *memStore) SaveSession(*share.Session) bool                      { retur
 func (m *memStore) DeleteSession(uuid.UUID) bool                         { return true }
 func (m *memStore) IsExpire(uuid.UUID) bool                              { return false }
 func (m *memStore) IsExpires([]uuid.UUID) uuid.UUIDs                     { return nil }
-func (m *memStore) SaveUser(string, string, string, map[string]any) bool { return true }
+func (m *memStore) SaveUser(_ string, _ string, _ string, data map[string]any) bool {
+	m.users = append(m.users, data)
+	return true
+}
 func (m *memStore) DeleteUser(string, string) bool                       { return true }
 func (m *memStore) LoadUser(string, string) (map[string]any, bool)       { return nil, false }
 func (m *memStore) LoadUsers(string) ([]map[string]any, bool)            { return nil, false }
@@ -189,14 +248,16 @@ func (m *memStore) DeleteCache(string) bool                              { retur
 func (m *memStore) LoadCache(string) (map[string]any, bool)              { return nil, false }
 
 type fakeDS struct {
-	row   map[string]any
-	ok    bool
-	err   error
-	calls int
-	last  db.Query
+	row    map[string]any
+	ok     bool
+	err    error
+	calls  int
+	last   db.Query
+	typ    db.DBType
+	arrays [][]map[string]any
 }
 
-func (f *fakeDS) GetType() db.DBType                    { return db.PostgresType }
+func (f *fakeDS) GetType() db.DBType                    { return f.typ }
 func (f *fakeDS) GetParam() *share.Config               { return nil }
 func (f *fakeDS) GetConnection() (db.Connection, error) { return nil, errLookup("no conn") }
 func (f *fakeDS) Ping() bool                            { return false }
@@ -204,7 +265,12 @@ func (f *fakeDS) HandleResultWithQuery(context.Context, db.Query, db.OptionHandl
 	return nil, errLookup("no stream")
 }
 func (f *fakeDS) HandleArrayWithQuery(context.Context, db.Query, db.OptionHandler) ([]map[string]any, error) {
-	return nil, errLookup("no array")
+	if len(f.arrays) == 0 {
+		return nil, errLookup("no array")
+	}
+	rows := f.arrays[0]
+	f.arrays = f.arrays[1:]
+	return rows, nil
 }
 func (f *fakeDS) HandleSingleWithQuery(_ context.Context, query db.Query, _ db.OptionHandler) (map[string]any, bool, error) {
 	f.calls++

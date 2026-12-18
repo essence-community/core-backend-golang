@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -43,6 +44,13 @@ const userQuery = "/*Login*/\n" +
 	"         group by a.ck_id) as info\n" +
 	"    on u.ck_id = info.ck_id\n"
 
+const oracleUsers = "select u.ck_id, u.cv_login, u.cv_name, u.cv_surname, u.cv_patronymic\n" +
+	"  from t_user u"
+
+const oracleActions = "select ur.ck_user, dra.ck_d_action from t_user_role ur\n" +
+	"  join t_d_role dr on dr.ck_id = ur.ck_d_role\n" +
+	"  join t_d_role_action dra on dra.ck_d_role = dr.ck_id"
+
 var Plugin = plugin.NewNullInitAuthProviderPlugin("core_auth_pg", NewProviderPlugin)
 
 type ProviderPlugin struct {
@@ -79,6 +87,51 @@ func (p *ProviderPlugin) Init(reload bool) error {
 	return nil
 }
 
+func (p *ProviderPlugin) oracle() bool {
+	return p.dataSource != nil && p.dataSource.GetType() == db.OracleType
+}
+
+func (p *ProviderPlugin) InitSessionStore(store plugin.SessionStore) error {
+	if !p.oracle() {
+		return nil
+	}
+	users, err := p.dataSource.HandleArrayWithQuery(context.Background(), db.NewQuery(oracleUsers), db.NewOptionHandler())
+	if err != nil {
+		return err
+	}
+	actions, err := p.dataSource.HandleArrayWithQuery(context.Background(), db.NewQuery(oracleActions), db.NewOptionHandler())
+	if err != nil {
+		return err
+	}
+	byUser := map[string][]any{}
+	for _, row := range actions {
+		id := fmt.Sprint(row["ck_user"])
+		byUser[id] = append(byUser[id], row["ck_d_action"])
+	}
+	for _, row := range users {
+		id := strings.TrimSpace(fmt.Sprint(row["ck_id"]))
+		row["ca_actions"] = byUser[id]
+		login, _ := row["cv_login"].(string)
+		if !store.SaveUser(id, p.name, login, row) {
+			return fmt.Errorf("save user %s", id)
+		}
+	}
+	return nil
+}
+
+func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
+	if !p.oracle() {
+		return nil
+	}
+	if ctx.Action != plugin.AuthAction {
+		return error_gate.UNSUPPORTED_METHOD
+	}
+	if strings.TrimSpace(ctx.Query.GetBody()) == "" {
+		return error_gate.NOTFOUND_QUERY
+	}
+	return nil
+}
+
 func (p *ProviderPlugin) ProcessAuth(context *plugin.Context) (*share.Session, share.ProcessError) {
 	row, ok, err := p.oneRow(context, context.Query)
 	if err != nil || !ok {
@@ -88,7 +141,7 @@ func (p *ProviderPlugin) ProcessAuth(context *plugin.Context) (*share.Session, s
 }
 
 func (p *ProviderPlugin) AfterSessionInit(context *plugin.Context) error {
-	if context.Session != nil {
+	if context.Session != nil || p.oracle() {
 		return nil
 	}
 	scheme, value := authHeader(context.RequestHeaders.Get("Authorization"))
@@ -151,11 +204,16 @@ func (p *ProviderPlugin) openSession(context *plugin.Context, row map[string]any
 		return nil, error_gate.AUTH_UNAUTHORIZED
 	}
 	data := jsonObject(row["json"])
+	actions := data["ca_actions"]
+	if p.oracle() {
+		data = row
+		actions = row["ca_actions"]
+	}
 	sess, ok := context.SessionStore.CreateSession(id, p.name, p.duration, data)
 	if !ok || sess == nil {
 		return nil, error_gate.AUTH_UNAUTHORIZED
 	}
-	sess.Action = actionList(data["ca_actions"])
+	sess.Action = actionList(actions)
 	if login, ok := data["cv_login"].(string); ok {
 		sess.Login = login
 	}
