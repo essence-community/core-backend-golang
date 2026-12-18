@@ -1,15 +1,25 @@
 go 1.24.2
 
 use (
+	./plugins/assets_storage
 	./plugins/core_auth_pg
 	./plugins/database_provider
+	./plugins/encoder
 	./plugins/essence_context
+	./plugins/essence_report_integration
+	./plugins/extractor_file_to_json
+	./plugins/grid_to_excel
 	./plugins/json_row_column_extractor
 	./plugins/mock_auth_provider
 	./plugins/mock_context
+	./plugins/module_storage
+	./plugins/opa_render
+	./plugins/patcher
 	./plugins/prepare_query_data
 	./plugins/pq_default_pagination
 	./plugins/probe_context
+	./plugins/s3_storage
+	./plugins/uspo_integration
 	./share
 	./ungate
 )
