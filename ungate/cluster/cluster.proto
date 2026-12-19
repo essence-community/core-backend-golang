@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package cluster.v1;
+
+option go_package = "ungate/cluster/clusterv1;clusterv1";
+
+service Cluster {
+  rpc Push(stream NotifyRequest) returns (stream PongResponse);
+  rpc Pull(stream PingRequest) returns (stream NotifyResponse);
+}
+
+message PingRequest {
+  string request_id = 1;
+}
+
+message PongResponse {
+  string request_id = 1;
+  Status status = 2;
+  string error = 3;
+  bytes data = 4;
+}
+
+enum Status {
+  Success = 0;
+  Error = 1;
+}
+
+message NotifyRequest {
+  string query = 1;
+  string request_id = 2;
+  bytes data = 3;
+}
+
+message NotifyResponse {
+  Status status = 1;
+  string query = 2;
+  string request_id = 3;
+  string error = 4;
+  bytes data = 5;
+}

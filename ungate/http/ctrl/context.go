@@ -25,6 +25,7 @@ import (
 
 type SessionStore struct {
 	plugin.SessionStore
+	Context      string
 	SecretCookie []byte
 	SecretParam  []byte
 	CookieName   string
@@ -39,6 +40,16 @@ var sessionStores []SessionStore
 // SessionStores возвращает хранилища, собранные при загрузке маршрутов.
 func SessionStores() []SessionStore {
 	return sessionStores
+}
+
+// StoreByContext возвращает хранилище контекста. Нет контекста — nil.
+func StoreByContext(context string) plugin.SessionStore {
+	for _, store := range sessionStores {
+		if store.Context == context {
+			return store.SessionStore
+		}
+	}
+	return nil
 }
 
 func (s *SessionStore) CheckSession(context *plugin.Context) {
@@ -235,6 +246,7 @@ func LoadRouterContext(router *gin.Engine) error {
 			})
 
 			store := SessionStore{
+				Context:      name,
 				CookieName:   "essence.sid",
 				SecretCookie: []byte("secret_cookie"),
 				SecretParam:  []byte("secret_param"),

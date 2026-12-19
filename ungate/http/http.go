@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+	"ungate/cluster"
 	"ungate/http/ctrl"
 	"ungate/http/notify"
 	uplugin "ungate/plugin"
@@ -36,9 +37,11 @@ func Init() error {
 	if err := uplugin.GetPluginManager().StartRuntime(); err != nil {
 		return err
 	}
+	clusterNode := cluster.StartProcess()
 	conf := share.GetConfig()
 	port, ok := conf.GetInt("server.port")
 	if !ok || port <= 0 {
+		clusterNode.Stop()
 		return fmt.Errorf("server.port not set or invalid")
 	}
 	read, _ := conf.GetString("server.timeout.read")
@@ -63,6 +66,7 @@ func Init() error {
 	}()
 	zap.L().Info("Run Server", zap.Int("port", port))
 	err := s.ListenAndServe()
+	clusterNode.Stop()
 	uplugin.GetPluginManager().StopRuntime()
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("failed to start server: %v", err)

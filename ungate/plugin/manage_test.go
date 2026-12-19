@@ -269,3 +269,80 @@ plugin:
 		t.Fatal("exec after stop")
 	}
 }
+
+type dropProv struct {
+	splugin.NullProviderPlugin
+	destroyed bool
+}
+
+func (d *dropProv) Destroy() error {
+	d.destroyed = true
+	return nil
+}
+
+type reloadCtx struct {
+	splugin.NullContextPlugin
+	reloads int
+}
+
+func (r *reloadCtx) Init(reload bool) error {
+	if reload {
+		r.reloads++
+	}
+	return nil
+}
+
+func TestDropContextAndReload(t *testing.T) {
+	m := NewPluginManager()
+	prov := &dropProv{}
+	other := &dropProv{}
+	m.initedProviderPlugins["gate_rest"] = &PluginProvider{ProviderPlugin: prov}
+	m.initedProviderPlugins["other_rest"] = &PluginProvider{ProviderPlugin: other}
+	one := &dropProv{}
+	m.initedProviderPlugins["gate_one"] = &PluginProvider{ProviderPlugin: one}
+	if err := m.DropProvider("gate", "one"); err != nil {
+		t.Fatal(err)
+	}
+	if !one.destroyed {
+		t.Fatal("drop provider")
+	}
+	if err := m.DropProvider("gate", "missing"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.DropContextProviders("missing"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.DropContextProviders("gate"); err != nil {
+		t.Fatal(err)
+	}
+	if !prov.destroyed || other.destroyed {
+		t.Fatal("drop context providers")
+	}
+	if _, ok := m.initedProviderPlugins["gate_rest"]; ok {
+		t.Fatal("provider key")
+	}
+	if err := m.DropContextProviders(""); err != nil {
+		t.Fatal(err)
+	}
+	if !other.destroyed {
+		t.Fatal("drop all")
+	}
+
+	if err := m.ReloadContext("missing"); err != nil {
+		t.Fatal(err)
+	}
+	ctx := &reloadCtx{}
+	m.initedContextPlugins["gate"] = ctx
+	if err := m.ReloadContext("gate"); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.reloads != 1 {
+		t.Fatalf("reload %d", ctx.reloads)
+	}
+	if err := m.ReloadAllContexts(); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.reloads != 2 {
+		t.Fatalf("reload all %d", ctx.reloads)
+	}
+}

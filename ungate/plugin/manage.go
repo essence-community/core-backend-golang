@@ -233,6 +233,62 @@ func (c *PluginManager) DropProvider(contextName, providerName string) error {
 	return nil
 }
 
+// DropContextProviders снимает поднятые провайдеры контекста.
+// Пустое имя снимает провайдеры всех контекстов. Нет экземпляра — без ошибки.
+func (c *PluginManager) DropContextProviders(contextName string) error {
+	c.Lock()
+	var drop []*PluginProvider
+	for key, pl := range c.initedProviderPlugins {
+		if contextName == "" || strings.HasPrefix(key, contextName+"_") {
+			drop = append(drop, pl)
+			delete(c.initedProviderPlugins, key)
+		}
+	}
+	c.Unlock()
+	var first error
+	for _, pl := range drop {
+		var err error
+		if pl.ProviderPlugin != nil {
+			err = pl.ProviderPlugin.Destroy()
+		} else if pl.AuthProviderPlugin != nil {
+			err = pl.AuthProviderPlugin.Destroy()
+		}
+		if err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+// ReloadContext вызывает Init(true) у уже поднятого контекста.
+// Нет экземпляра — без ошибки.
+func (c *PluginManager) ReloadContext(name string) error {
+	c.Lock()
+	p, ok := c.initedContextPlugins[name]
+	c.Unlock()
+	if !ok {
+		return nil
+	}
+	return p.Init(true)
+}
+
+// ReloadAllContexts вызывает Init(true) у каждого уже поднятого контекста.
+func (c *PluginManager) ReloadAllContexts() error {
+	c.Lock()
+	list := make([]splugin.ContextPlugin, 0, len(c.initedContextPlugins))
+	for _, p := range c.initedContextPlugins {
+		list = append(list, p)
+	}
+	c.Unlock()
+	var first error
+	for _, p := range list {
+		if err := p.Init(true); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
 // ReloadEssenceCaches вызывает Init(true) у уже поднятых контекстов essence с кэшем.
 func (c *PluginManager) ReloadEssenceCaches() {
 	cached := map[string]bool{}
