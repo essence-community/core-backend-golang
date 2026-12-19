@@ -183,9 +183,9 @@ func (c *ValueMap) Get(key string) (Value, bool) {
 	if v, ok := c.m[key]; ok {
 		// Автоматическое преобразование JSON строк в объекты/массивы
 		if val, ok := v.(string); ok {
-			if strings.Contains(val, "{{") &&
-				strings.Contains(val, "}}") &&
-				!c.isDisabledFormatted {
+			if !c.isDisabledFormatted &&
+				strings.Contains(val, "{{") &&
+				strings.Contains(val, "}}") {
 				val = Format(val, c.c, 0)
 				v = val
 			}
