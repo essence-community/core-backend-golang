@@ -8,7 +8,7 @@
 
 - Десять модулей в `plugins/`, запись в `go.work`, экспорт `var Plugin`. Имена в YAML: `ad_auth`, `pko_auth`, `keycloak_auth`, `token_bearer_auth`, `auth_crm_ws`, `redis`, `proxy_transparent`, `rest_essence_proxy`, `rest_transform_proxy`, `grpc_transform_proxy`.
 - Auth-плагины — тип Auth. Остальные — тип Provider. Источник БД только `share/db` по `db.dataSource`.
-- `plugins/core_auth_pg` ветвится по типу источника: `postgres` / `postgresql` — текущее поведение, `oracle` — вход по query и прогрев пользователей из `t_user`. Отдельный модуль `core_auth_oracle` не заводить.
+- `plugins/core_auth_pg_auth_provider` ветвится по типу источника: `postgres` / `postgresql` — текущее поведение, `oracle` — вход по query и прогрев пользователей из `t_user`. Отдельный модуль `core_auth_oracle` не заводить.
 - Тело query у `redis`, `rest_transform_proxy` и `grpc_transform_proxy`, а также `resultParse`, `resultRowParse` и `checkServerIdentity`, выполняется как JS-выражение в QuickJS. Вызов один, в `share`.
 
 ## Capabilities
@@ -32,7 +32,7 @@
 
 ## Impact
 
-- Новые модули `plugins/<name>`, правка `plugins/core_auth_pg`, `go.work`. Загрузчик `ungate` и `share/plugin` не меняются.
+- Новые модули `plugins/<name>`, правка `plugins/core_auth_pg_auth_provider`, `go.work`. Загрузчик `ungate` и `share/plugin` не меняются.
 - LDAP, HTTP и gRPC — зависимости только модулей этих плагинов. QuickJS — зависимость `share`.
 - Предположение: `PostgreSQLDb` и `OracleDb` уже закрыты `plugins/database_provider` и `share/db` (тип источника). `CorePGIntegration` и `CoreOracleIntegration` уже закрыты `integration-context`.
 

@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 	"ungate/http/ctrl"
+	"ungate/http/notify"
 	uplugin "ungate/plugin"
 
 	"github.com/gin-gonic/gin"
@@ -27,6 +28,11 @@ func Init() error {
 	if err := ctrl.LoadRouterContext(Router); err != nil {
 		return err
 	}
+	for _, store := range ctrl.SessionStores() {
+		notify.Default.AddStore(store.SessionStore, store.SecretParam)
+	}
+	notify.Default.StartCheck()
+	RegisterProcessRuntime()
 	if err := uplugin.GetPluginManager().StartRuntime(); err != nil {
 		return err
 	}
@@ -40,7 +46,7 @@ func Init() error {
 	size, _ := conf.GetString("server.maxHeadersSize")
 	s := &http.Server{
 		Addr:           ":" + strconv.Itoa(port),
-		Handler:        Router,
+		Handler:        notify.Default.Wrap(Router),
 		ReadTimeout:    utils.ParseDuration(read, time.Duration(3600000)),
 		WriteTimeout:   utils.ParseDuration(write, time.Duration(3600000)),
 		MaxHeaderBytes: utils.ParseSize(size, 1<<20),

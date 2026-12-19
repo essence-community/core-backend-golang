@@ -2,7 +2,7 @@
 
 ## Context
 
-См. proposal.md. Auth идёт через `AuthProviderPlugin`: `ProcessAuth`, `AfterSessionInit`, `Init`. Обычный провайдер — `ProcessSingle` и `ProcessStream`. Каталог пользователей — `SessionStore.SaveUser` / `LoadUser`. Тип источника — `db.DataSource.GetType()` (`PostgresType`, `OracleType`). Образец auth — `plugins/core_auth_pg`.
+См. proposal.md. Auth идёт через `AuthProviderPlugin`: `ProcessAuth`, `AfterSessionInit`, `Init`. Обычный провайдер — `ProcessSingle` и `ProcessStream`. Каталог пользователей — `SessionStore.SaveUser` / `LoadUser`. Тип источника — `db.DataSource.GetType()` (`PostgresType`, `OracleType`). Образец auth — `plugins/core_auth_pg_auth_provider`.
 
 ## Goals / Non-Goals
 
@@ -17,7 +17,7 @@
 ## Decisions
 
 1. Модуль на плагин, строка в `go.work`. Auth: `NewNullInitAuthProviderPlugin`. Остальные: `NewNullInitProviderPlugin`. Имя в `var Plugin` — из proposal. Один модуль на все прокси отвергнут: в YAML это разные записи.
-2. Ветка Oracle остаётся в `plugins/core_auth_pg`. `GetType() == OracleType` — query и `SaveUser` из `t_user`. Postgres — без изменений. Отдельный `core_auth_oracle` дублирует сессию и параметры.
+2. Ветка Oracle остаётся в `plugins/core_auth_pg_auth_provider`. `GetType() == OracleType` — query и `SaveUser` из `t_user`. Postgres — без изменений. Отдельный `core_auth_oracle` дублирует сессию и параметры.
 3. Basic, Bearer и гость — в `AfterSessionInit`, как у `core_auth_pg`. Редирект — `error_gate.REDIRECT_MESSAGE`. Каталог при `Init` — `SaveUser`, не своя таблица.
 4. HTTP — `net/http` в модуле прокси. gRPC — `google.golang.org/grpc` и `proto` только в `grpc_transform_proxy`. LDAP — клиент в `ad_auth` и `pko_auth`. Redis — клиент только в `redis`. SOAP `getDataEx` по WSDL `urlWSDL` — только в `auth_crm_ws`. NSI — HTTP GET query шлюза, как `JsonGateCaller`. Общий клиент в `share` не заводить.
 5. Тело query у `redis`, `rest_transform_proxy` и `grpc_transform_proxy`, поля `resultParse`, `resultRowParse`, `breakResult` и `checkServerIdentity` — JS-выражение. Вычисление — QuickJS в `share`: скрипт `result = (тело)`, как `esprima.parseScript` в Node. В глобалы — вход запроса (`jt_in_param`, заголовки, метод, параметры провайдера) и, для разбора ответа, текущие строки. Интерпретатор на esprima не писать. Неизвестный идентификатор — ошибка выражения, не подстановка его имени.

@@ -273,6 +273,42 @@ func TestCacheResultRoundTrip(t *testing.T) {
 	}
 }
 
+func TestCacheReloadRereadsSnapshot(t *testing.T) {
+	ds := &fakeDS{rows: testRows()}
+	pl, err := NewCacheContextPlugin("essence", nil, ds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pl.Init(false); err != nil {
+		t.Fatal(err)
+	}
+	params := map[string]any{"id": "a"}
+	ctx := newCtx("Q1", params)
+	if _, err := pl.InitContext(ctx); err != nil {
+		t.Fatal(err)
+	}
+	out := share.NewArrayResultWithData([]any{map[string]any{"n": 1}})
+	out.Metadata = map[string]any{
+		"cache":     ctx.ResponseMetadata["cache"],
+		"cache_key": ctx.ResponseMetadata["cache_key"],
+	}
+	if _, err := pl.HandleResult(out); err != nil {
+		t.Fatal(err)
+	}
+
+	rows := testRows()
+	rows["queries"][0]["cc_query"] = "select 9"
+	ds.rows = rows
+	if err := pl.Init(true); err != nil {
+		t.Fatal(err)
+	}
+	again := newCtx("Q1", params)
+	res, err := pl.InitContext(again)
+	if err != nil || res != nil || again.Query.GetBody() != "select 9" {
+		t.Fatalf("reload body %q res %v err %v", again.Query.GetBody(), res, err)
+	}
+}
+
 func readRows(t *testing.T, res *share.Result) []any {
 	t.Helper()
 	var rows []any

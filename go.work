@@ -1,36 +1,41 @@
 go 1.24.2
 
 use (
-	./plugins/ad_auth
-	./plugins/auth_crm_ws
-	./plugins/assets_storage
-	./plugins/core_auth_pg
+	./plugins/ad_auth_auth_provider
+	./plugins/auth_crm_ws_auth_provider
+	./plugins/assets_storage_data
+	./plugins/check_essence_update_event
+	./plugins/core_auth_pg_auth_provider
+	./plugins/core_notification_event
+	./plugins/core_localization_event
+	./plugins/core_semaphore_event
 	./plugins/database_provider
-	./plugins/encoder
+	./plugins/encoder_data
 	./plugins/essence_context
-	./plugins/essence_report_integration
-	./plugins/extractor_file_to_json
-	./plugins/grid_to_excel
-	./plugins/grpc_transform_proxy
+	./plugins/essence_report_integration_data
+	./plugins/extractor_file_to_json_data
+	./plugins/grid_to_excel_data
+	./plugins/grpc_transform_proxy_provider
 	./plugins/integration_context
-	./plugins/keycloak_auth
-	./plugins/json_row_column_extractor
+	./plugins/keycloak_auth_auth_provider
+	./plugins/json_row_column_extractor_data
 	./plugins/mock_auth_provider
 	./plugins/mock_context
-	./plugins/module_storage
-	./plugins/opa_render
-	./plugins/patcher
-	./plugins/pko_auth
+	./plugins/module_storage_data
+	./plugins/opa_render_data
+	./plugins/patcher_data
+	./plugins/pko_auth_auth_provider
 	./plugins/prepare_query_data
-	./plugins/proxy_transparent
-	./plugins/pq_default_pagination
+	./plugins/proxy_transparent_provider
+	./plugins/pq_default_pagination_data
 	./plugins/probe_context
-	./plugins/redis
-	./plugins/rest_essence_proxy
-	./plugins/rest_transform_proxy
-	./plugins/s3_storage
-	./plugins/token_bearer_auth
-	./plugins/uspo_integration
+	./plugins/redis_provider
+	./plugins/reload_provider_scheduler
+	./plugins/rest_essence_proxy_provider
+	./plugins/rest_transform_proxy_provider
+	./plugins/s3_storage_data
+	./plugins/token_bearer_auth_auth_provider
+	./plugins/uspo_integration_data
 	./share
 	./ungate
 )

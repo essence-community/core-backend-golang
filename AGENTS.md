@@ -25,7 +25,7 @@ Go workspace `1.24.2` (`go.work`). HTTP-сервер `ungate` (gin) грузит
 
 БД: `share/db` (`Connection`, `DataSource`, Postgres через pgx). Oracle заявлен в типе `DBType`, драйвер в этом дереве не подключён. Запросы не ходят в БД в обход `share/db`.
 
-Плагин экспортирует `var Plugin` типа `plugin.PluginInit`. Типы: `ProviderPlugin`, `AuthProviderPlugin`, `ContextPlugin`, `DataPlugin`. Заготовки: `plugin.NewNullInitProviderPlugin`, `NewNullInitAuthProviderPlugin`, `NewNullInitContextPlugin`, `NewNullInitDataPlugin`. Новый плагин — новый модуль в `plugins/`, `replace share => ../../share`, строка в `go.work`.
+Плагин экспортирует `var Plugin` типа `plugin.PluginInit`. Типы: `ProviderPlugin`, `AuthProviderPlugin`, `ContextPlugin`, `DataPlugin`, `EventPlugin`, `SchedulerPlugin`. Заготовки: `plugin.NewNullInitProviderPlugin`, `NewNullInitAuthProviderPlugin`, `NewNullInitContextPlugin`, `NewNullInitDataPlugin`, `NewNullInitEventPlugin`, `NewNullInitSchedulerPlugin`. Новый плагин — новый модуль в `plugins/`, `replace share => ../../share`, строка в `go.work`. Папка модуля оканчивается на суффикс типа, если его ещё нет: AuthProvider — `_auth_provider`, Provider — `_provider`, Context — `_context`, Event — `_event`, Data — `_data`, Scheduler — `_scheduler`. Имя в YAML и в `var Plugin` суффикс папки не меняет.
 
 Ошибки наружу из плагина: `share.ProcessError` и коды из `share/error_gate`. Ошибку, которую возвращаешь наверх, здесь не логировать: обернуть и вернуть. Лог — там, где ошибка дальше не возвращается (HTTP, `main`, горутина без возврата).
 

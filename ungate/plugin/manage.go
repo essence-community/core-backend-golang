@@ -212,6 +212,62 @@ func (c *PluginManager) GetProviderPlugin(name string, contextName string) (*Plu
 	return nil, fmt.Errorf("provider plugin %s not found", name)
 }
 
+// DropProvider уничтожает поднятый провайдер и убирает его ключ.
+// Нет экземпляра — выход без ошибки.
+func (c *PluginManager) DropProvider(contextName, providerName string) error {
+	c.Lock()
+	key := contextName + "_" + providerName
+	pl, ok := c.initedProviderPlugins[key]
+	if !ok {
+		c.Unlock()
+		return nil
+	}
+	delete(c.initedProviderPlugins, key)
+	c.Unlock()
+	if pl.ProviderPlugin != nil {
+		return pl.ProviderPlugin.Destroy()
+	}
+	if pl.AuthProviderPlugin != nil {
+		return pl.AuthProviderPlugin.Destroy()
+	}
+	return nil
+}
+
+// ReloadEssenceCaches вызывает Init(true) у уже поднятых контекстов essence с кэшем.
+func (c *PluginManager) ReloadEssenceCaches() {
+	cached := map[string]bool{}
+	if arr, ok := share.GetConfig().GetConfigArray("plugin.context"); ok {
+		for _, conf := range arr {
+			name, ok := conf.GetString("name")
+			if !ok {
+				continue
+			}
+			pluginName, _ := conf.GetString("plugin")
+			param, _ := conf.GetConfig("parameter")
+			on := false
+			if param != nil {
+				on, _ = param.GetBool("enableCache")
+			}
+			if pluginName == "essence" && on {
+				cached[name] = true
+			}
+		}
+	}
+	c.Lock()
+	var list []splugin.ContextPlugin
+	for name, p := range c.initedContextPlugins {
+		if cached[name] {
+			list = append(list, p)
+		}
+	}
+	c.Unlock()
+	for _, p := range list {
+		if err := p.Init(true); err != nil {
+			zap.L().Error("reload essence cache", zap.String("name", p.Name()), zap.Error(err))
+		}
+	}
+}
+
 func (c *PluginManager) IsAuthProviderPlugin(namePlugin string) bool {
 	if _, ok := c.authProviderPlugins[namePlugin]; ok {
 		return true

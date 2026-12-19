@@ -10,7 +10,7 @@
 
 **Goals:**
 
-- Плагин `plugins/core_auth_pg` на `share/db`, без своего пула.
+- Плагин `plugins/core_auth_pg_auth_provider` на `share/db`, без своего пула.
 
 **Non-Goals:**
 

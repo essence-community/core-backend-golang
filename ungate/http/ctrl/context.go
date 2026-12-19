@@ -33,6 +33,14 @@ type SessionStore struct {
 
 var DURATION = time.Minute * 15
 
+// sessionStores — хранилища контекстов маршрута. Хаб уведомлений ищет в них сессию WebSocket.
+var sessionStores []SessionStore
+
+// SessionStores возвращает хранилища, собранные при загрузке маршрутов.
+func SessionStores() []SessionStore {
+	return sessionStores
+}
+
 func (s *SessionStore) CheckSession(context *plugin.Context) {
 	if context.Session == nil {
 		return
@@ -335,6 +343,7 @@ func LoadRouterContext(router *gin.Engine) error {
 			sort.Slice(authProviders, func(i, j int) bool {
 				return authProviders[i].Order < authProviders[j].Order
 			})
+			sessionStores = append(sessionStores, store)
 			rctx := RouterContext{
 				SessionStore:  store,
 				ContextPlugin: plugin,

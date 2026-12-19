@@ -6,8 +6,8 @@
 
 ## What Changes
 
-- Модуль `plugins/pq_default_pagination`: для действия `sql` и непустого тела query обернуть текст так же, как Node: `count(1) over() as jn_total_cnt`, подзапрос, `where &FILTER`, `order by &SORT`, `offset &OFFSET`, `fetch first &FETCH`. Макросы не подставлять — это остаётся `prepare_query`.
-- Модуль `plugins/json_row_column_extractor`: после выполнения разобрать JSON в названных колонках и слить объект в строку. Массив JSON даёт несколько строк. Битый JSON оставляет строку как есть.
+- Модуль `plugins/pq_default_pagination_data`: для действия `sql` и непустого тела query обернуть текст так же, как Node: `count(1) over() as jn_total_cnt`, подзапрос, `where &FILTER`, `order by &SORT`, `offset &OFFSET`, `fetch first &FETCH`. Макросы не подставлять — это остаётся `prepare_query`.
+- Модуль `plugins/json_row_column_extractor_data`: после выполнения разобрать JSON в названных колонках и слить объект в строку. Массив JSON даёт несколько строк. Битый JSON оставляет строку как есть.
 - Оба модуля в `go.work`, экспорт `var Plugin` типа Data.
 
 ## Capabilities

@@ -16,7 +16,7 @@
 
 ## Decisions
 
-1. `plugins/pq_default_pagination` и `plugins/json_row_column_extractor`, оба `NewNullInitDataPlugin`, оба в `go.work`. Имена плагина: `pq_default_pagination` и `json_row_column_extractor` — их пишут в поле `plugin` YAML.
+1. `plugins/pq_default_pagination_data` и `plugins/json_row_column_extractor_data`, оба `NewNullInitDataPlugin`, оба в `go.work`. Имена плагина: `pq_default_pagination` и `json_row_column_extractor` — их пишут в поле `plugin` YAML.
 2. Пагинация в `AfterInitQueryPerform`. Действие смотреть как `plugin.StreamAction` (строки `sql` / `stream`). Оболочка — дословный шаблон из Node, исходное тело на месте `$1`. Макросы не трогать.
 3. В конфиге запись пагинации стоит раньше `prepare_query`. Иначе `prepare_query` не увидит макросы. Это порядок YAML, не код.
 4. Распаковка в `AfterQueryExecutePerform`. Код `Success` и `Error` обрабатываются, `Break` возвращается как есть. Строки читать из канала и собрать новый результат, иначе канал останется пустым для HTTP.

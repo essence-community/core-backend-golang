@@ -6,7 +6,7 @@
 
 ## What Changes
 
-- Новый модуль `plugins/core_auth_pg`, тип Auth, запись в `go.work`. Источник только `share/db`.
+- Новый модуль `plugins/core_auth_pg_auth_provider`, тип Auth, запись в `go.work`. Источник только `share/db`.
 - `action=auth`: выполнить тело query контекста. Строка с `ck_id` становится сессией, `ca_actions` из `json` — список действий. Пустой `ck_id` — отказ 401.
 - Если сессии ещё нет: `Authorization: Basic` и `Authorization: Token` ищут учётку тем же вызовом `f_get_user`. `connect_guest=true` при заданном `guestAccount` открывает сессию этого идентификатора без пароля.
 - Длительность сессии берётся из параметра плагина. Если его нет — 30 минуты, как запасной TTL хранилища сессий.
@@ -21,7 +21,7 @@
 
 ## Impact
 
-- Новый плагин `plugins/core_auth_pg`.
+- Новый плагин `plugins/core_auth_pg_auth_provider`.
 - `mock_auth_provider` не удалять.
 - Параметры: `db.dataSource` (как у `essence_context`), `guestAccount`, `sessionDuration`.
 

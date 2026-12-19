@@ -2,7 +2,7 @@
 
 ## Context
 
-См. proposal.md. `ungate` уже вызывает `BeforeQueryExecutePerform` и `AfterQueryExecutePerform` по `plugin.data`. Ненулевой результат до провайдера подменяет выполнение. БД только через `share/db` и соединение запроса. Образец модуля — `plugins/pq_default_pagination`.
+См. proposal.md. `ungate` уже вызывает `BeforeQueryExecutePerform` и `AfterQueryExecutePerform` по `plugin.data`. Ненулевой результат до провайдера подменяет выполнение. БД только через `share/db` и соединение запроса. Образец модуля — `plugins/pq_default_pagination_data`.
 
 ## Goals / Non-Goals
 
