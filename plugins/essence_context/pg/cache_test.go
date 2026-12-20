@@ -209,8 +209,8 @@ func TestCacheAccess(t *testing.T) {
 		t.Fatalf("auth: body %q res %v err %v", ctx.Query.GetBody(), res, err)
 	}
 
-	ctx = newCtx(GET_PAGE_QUERY, map[string]any{"json": map[string]any{"filter": map[string]any{"page_id": "p1"}}})
-	ctx.Session = &share.Session{Action: []string{"9"}}
+	ctx = newCtx(GET_PAGE_QUERY, map[string]any{"json": map[string]any{"filter": map[string]any{"ck_page": "p1"}}})
+	ctx.Session = &share.Session{Action: []string{"1"}}
 	res, err = pl.InitContext(ctx)
 	if err != nil || res == nil {
 		t.Fatalf("page res %v err %v", res, err)

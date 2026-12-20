@@ -134,6 +134,11 @@ where pa.cr_type = 'edit' and &FILTER`
 	m.cv_text
 from t_message m
 where &FILTER`
+	PAGE_OBJECT_SQL = `select po.ck_id, pa.cn_action, pkg_json.f_get_object(po.ck_id) as json
+from t_page_object po
+join t_page p on p.ck_id = po.ck_page
+join t_page_action pa on pa.ck_page = p.ck_id
+where po.ck_id = :id and ((pa.cr_type is not null and pa.cr_type = 'view') or pa.cr_type is null)`
 )
 
 type AccessType int
@@ -182,11 +187,12 @@ func assessDenied() (res map[string]any) {
 }
 
 const (
-	MODIFY_QUERY           = "MODIFY"
-	GET_PAGE_2_QUERY       = "GETMETAMODELPAGE2.0"
-	GET_PAGE_QUERY         = "GETMETAMODELPAGE"
-	GET_PAGE_OBJECT_QUERY  = "GETPAGEOBJECT"
-	GET_PAGE_OBJECTS_QUERY = "MTGETPAGEOBJECTS"
-	META_RESET_CACHE_QUERY = "METARESETCACHE"
-	GET_SYS_SETTINGS_QUERY = "MTGETSYSSETTINGS"
+	MODIFY_QUERY                    = "MODIFY"
+	GET_PAGE_2_QUERY                = "GETMETAMODELPAGE2.0"
+	GET_PAGE_QUERY                  = "GETMETAMODELPAGE"
+	GET_PAGE_OBJECT_QUERY           = "GETPAGEOBJECT"
+	GET_PAGE_OBJECTS_QUERY          = "MTGETPAGEOBJECTS"
+	META_RESET_CACHE_QUERY          = "METARESETCACHE"
+	GET_SYS_SETTINGS_QUERY          = "MTGETSYSSETTINGS"
+	MODIFY_DEFAULT_DEPARTMENT_QUERY = "MODIFYDEFAULTDEPARTMENT"
 )

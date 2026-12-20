@@ -392,33 +392,11 @@ func (c *ContextCachePlugin) ensureSnap() {
 }
 
 func (c *ContextCachePlugin) findPageOnlyObject(context *plugin.Context) (res *share.Result, err share.ProcessError) {
-	params := utils.NewValueMapDisabledFormattedWithAnyData(context.Params)
-	pageId, exist := params.GetString("json.filter.page_id")
-	if !exist {
-		res = assessDeniedRes()
-		return
-	}
-	object, err := c.findPage(context, pageId)
-	if err != nil || object == nil {
-		return
-	}
-	res = share.NewSingleResultWithData(object.Json.Children)
-	return
+	return c.findPages(context, "1")
 }
 
 func (c *ContextCachePlugin) findPageAll(context *plugin.Context) (res *share.Result, err share.ProcessError) {
-	params := utils.NewValueMapDisabledFormattedWithAnyData(context.Params)
-	pageId, exist := params.GetString("json.filter.page_id")
-	if !exist {
-		res = assessDeniedRes()
-		return
-	}
-	object, err := c.findPage(context, pageId)
-	if err != nil || object == nil {
-		return
-	}
-	res = share.NewSingleResultWithData(object.Json)
-	return
+	return c.findPages(context, "3")
 }
 
 func (c *ContextCachePlugin) InitContext(context *plugin.Context) (res *share.Result, err share.ProcessError) {
@@ -428,13 +406,25 @@ func (c *ContextCachePlugin) InitContext(context *plugin.Context) (res *share.Re
 	if res = c.cachedResult(context); res != nil {
 		return res, nil
 	}
+	if c.isSysSettingsQuery(context.QueryName) {
+		res, err = c.getSetting(context)
+		return
+	}
 	switch context.QueryName {
 	case GET_PAGE_2_QUERY:
-		res, err = c.findPageAll(context)
+		res, err = c.findPages(context, "3")
 	case GET_PAGE_QUERY:
-		res, err = c.findPageOnlyObject(context)
+		res, err = c.findPages(context, "1")
+	case GET_PAGE_OBJECTS_QUERY:
+		res, err = c.findPages(context, "2")
+	case GET_PAGE_OBJECT_QUERY:
+		res, err = c.findObjectPage(context)
 	case MODIFY_QUERY:
 		res, _, err = c.findModify(context)
+	case META_RESET_CACHE_QUERY:
+		res, err = resetMetaCache(context, c.Init)
+	case MODIFY_DEFAULT_DEPARTMENT_QUERY:
+		res, err = modifyDefaultDepartment(context)
 	default:
 		res, _, err = c.findQuery(context)
 	}
@@ -442,8 +432,11 @@ func (c *ContextCachePlugin) InitContext(context *plugin.Context) (res *share.Re
 }
 
 func (c *ContextCachePlugin) cachedResult(context *plugin.Context) *share.Result {
+	if c.isSysSettingsQuery(context.QueryName) {
+		return nil
+	}
 	switch context.QueryName {
-	case GET_PAGE_2_QUERY, GET_PAGE_QUERY, MODIFY_QUERY:
+	case GET_PAGE_2_QUERY, GET_PAGE_QUERY, GET_PAGE_OBJECTS_QUERY, GET_PAGE_OBJECT_QUERY, MODIFY_QUERY, META_RESET_CACHE_QUERY, MODIFY_DEFAULT_DEPARTMENT_QUERY:
 		return nil
 	}
 	row, ok := c.queryRow(context.QueryName)

@@ -125,7 +125,13 @@ Python: PyYAML, для TOML ещё `tomli`. Node.js: `js-yaml`.
 | `check_essence_update_event` | `check_essence_update` | Event |
 | `reload_provider_scheduler` | `reload_provider` | Scheduler |
 
-Новый плагин — модуль в `plugins/`, `replace share => ../../share`, строка в `go.work`. Папка оканчивается на суффикс типа: `_auth_provider`, `_provider`, `_context`, `_event`, `_data`, `_scheduler`. Экспорт:
+Новый плагин — модуль в `plugins/`, `replace share => ../../share`, строка в `go.work`. Папка оканчивается на суффикс типа: `_auth_provider`, `_provider`, `_context`, `_event`, `_data`, `_scheduler`. После создания модуля в `Dockerfile` добавить копирование `go.mod` и `go.sum`:
+
+```
+COPY plugins/uspo_integration_data/go.mod plugins/uspo_integration_data/go.sum ./plugins/uspo_integration_data/
+```
+
+Экспорт:
 
 ```go
 package main

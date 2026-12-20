@@ -1,6 +1,7 @@
 package pg
 
 import (
+	"encoding/json"
 	"fmt"
 	"share"
 	"share/db"
@@ -167,33 +168,11 @@ func assessDeniedRes() (res *share.Result) {
 }
 
 func (c *ContextOnlinePlugin) findPageOnlyObject(context *plugin.Context) (res *share.Result, err share.ProcessError) {
-	params := utils.NewValueMapDisabledFormattedWithAnyData(context.Params)
-	pageId, exist := params.GetString("json.filter.page_id")
-	if !exist {
-		res = assessDeniedRes()
-		return
-	}
-	object, err := c.findPage(context, pageId)
-	if err != nil {
-		return
-	}
-	res = share.NewSingleResultWithData(object.Json.Children)
-	return
+	return c.findPages(context, "1")
 }
 
 func (c *ContextOnlinePlugin) findPageAll(context *plugin.Context) (res *share.Result, err share.ProcessError) {
-	params := utils.NewValueMapDisabledFormattedWithAnyData(context.Params)
-	pageId, exist := params.GetString("json.filter.page_id")
-	if !exist {
-		res = assessDeniedRes()
-		return
-	}
-	object, err := c.findPage(context, pageId)
-	if err != nil {
-		return
-	}
-	res = share.NewSingleResultWithData(object.Json)
-	return
+	return c.findPages(context, "3")
 }
 
 func (c *ContextOnlinePlugin) loadPage(context *plugin.Context, pageId string) (map[string]any, share.ProcessError) {
@@ -216,12 +195,31 @@ func (c *ContextOnlinePlugin) findPage(context *plugin.Context, pageId string) (
 	return
 }
 
+// finishPage разбирает строку страницы из выборки PAGE_SQL
 func finishPage(context *plugin.Context, row map[string]any) *PageObject {
-	data := utils.NewValueMapDisabledFormattedWithAnyData(row)
+	normalized := make(map[string]any, len(row))
+	for key, val := range row {
+		normalized[key] = val
+	}
+	if v, ok := normalized["cn_action"]; ok {
+		normalized["cn_action"] = actionValue(v)
+	}
+	switch raw := normalized["json"].(type) {
+	case string:
+		var obj any
+		if json.Unmarshal([]byte(raw), &obj) == nil {
+			normalized["json"] = obj
+		}
+	case []byte:
+		var obj any
+		if json.Unmarshal(raw, &obj) == nil {
+			normalized["json"] = obj
+		}
+	}
+	buf, err := json.Marshal(normalized)
 	pageObject := PageObject{}
-	data.GetValueToAny("", &pageObject)
-	if slices.Contains(context.Session.Action, pageObject.Action) {
-		return nil
+	if err == nil {
+		_ = json.Unmarshal(buf, &pageObject)
 	}
 	return &pageObject
 }
@@ -246,13 +244,25 @@ func (c *ContextOnlinePlugin) InitContext(context *plugin.Context) (res *share.R
 	if context.QueryName == "" {
 		return nil, error_gate.NOTFOUND_QUERY
 	}
+	if c.isSysSettingsQuery(context.QueryName) {
+		res, err = c.getSetting(context)
+		return
+	}
 	switch context.QueryName {
 	case GET_PAGE_2_QUERY:
-		res, err = c.findPageAll(context)
+		res, err = c.findPages(context, "3")
 	case GET_PAGE_QUERY:
-		res, err = c.findPageOnlyObject(context)
+		res, err = c.findPages(context, "1")
+	case GET_PAGE_OBJECTS_QUERY:
+		res, err = c.findPages(context, "2")
+	case GET_PAGE_OBJECT_QUERY:
+		res, err = c.findObjectPage(context)
 	case MODIFY_QUERY:
 		res, _, err = c.findModify(context)
+	case META_RESET_CACHE_QUERY:
+		res, err = resetMetaCache(context, c.Init)
+	case MODIFY_DEFAULT_DEPARTMENT_QUERY:
+		res, err = modifyDefaultDepartment(context)
 	default:
 		res, _, err = c.findQuery(context)
 	}

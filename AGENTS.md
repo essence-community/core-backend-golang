@@ -24,7 +24,11 @@ Go workspace `1.26.10` (`go.work`). HTTP-сервер `ungate` (gin) грузи�
 
 JS-выражения query выполняет `share/script.Eval` на `github.com/go-quickjs/go-quickjs`: скрипт `result = (src)`. Это чистый Go, без CGO-библиотеки QuickJS.
 
-Плагин экспортирует `var Plugin` типа `plugin.PluginInit`. Типы: `ProviderPlugin`, `AuthProviderPlugin`, `ContextPlugin`, `DataPlugin`, `EventPlugin`, `SchedulerPlugin`. Заготовки: `plugin.NewNullInitProviderPlugin`, `NewNullInitAuthProviderPlugin`, `NewNullInitContextPlugin`, `NewNullInitDataPlugin`, `NewNullInitEventPlugin`, `NewNullInitSchedulerPlugin`. Новый плагин — новый модуль в `plugins/`, `replace share => ../../share`, строка в `go.work`. Папка модуля оканчивается на суффикс типа, если его ещё нет: AuthProvider — `_auth_provider`, Provider — `_provider`, Context — `_context`, Event — `_event`, Data — `_data`, Scheduler — `_scheduler`. Имя в YAML и в `var Plugin` суффикс папки не меняет.
+Плагин экспортирует `var Plugin` типа `plugin.PluginInit`. Типы: `ProviderPlugin`, `AuthProviderPlugin`, `ContextPlugin`, `DataPlugin`, `EventPlugin`, `SchedulerPlugin`. Заготовки: `plugin.NewNullInitProviderPlugin`, `NewNullInitAuthProviderPlugin`, `NewNullInitContextPlugin`, `NewNullInitDataPlugin`, `NewNullInitEventPlugin`, `NewNullInitSchedulerPlugin`. Новый плагин — новый модуль в `plugins/`, `replace share => ../../share`, строка в `go.work`. Папка модуля оканчивается на суффикс типа, если его ещё нет: AuthProvider — `_auth_provider`, Provider — `_provider`, Context — `_context`, Event — `_event`, Data — `_data`, Scheduler — `_scheduler`. Имя в YAML и в `var Plugin` суффикс папки не меняет. После создания плагина в `Dockerfile` добавить копирование его `go.mod` и `go.sum`:
+
+```
+COPY plugins/uspo_integration_data/go.mod plugins/uspo_integration_data/go.sum ./plugins/uspo_integration_data/
+```
 
 Плагин, который читает свои ключи конфига, задаёт описание параметров `ParamsInfo` в `params.go` через `SetParamsInfo`. В описание входят только эти ключи, без префикса типа. Класс без своих ключей своё описание не задаёт.
 

@@ -6,7 +6,7 @@ context: |
   Старые конфиги Node.js переводят scripts/node_config_to_application.py и scripts/node_config_to_application.js: одинаковые подключения БД сводятся в один datasource.
   БД только через share/db: Postgres (pgx) и Oracle (go-ora). GORM и TypeORM в репозитории нет.
   JS-выражения query выполняет share/script.Eval на github.com/go-quickjs/go-quickjs: result = (тело). Не возвращать CGO-сборку QuickJS.
-  Новый плагин: модуль в plugins/, запись в go.work, экспорт var Plugin. Тип: Provider, AuthProvider, Context, Data, Event или Scheduler. Заготовка: plugin.NewNullInit*.
+  Новый плагин: модуль в plugins/, запись в go.work, экспорт var Plugin. Тип: Provider, AuthProvider, Context, Data, Event или Scheduler. Заготовка: plugin.NewNullInit*. После создания плагина в Dockerfile добавить COPY plugins/<папка>/go.mod plugins/<папка>/go.sum ./plugins/<папка>/, например COPY plugins/uspo_integration_data/go.mod plugins/uspo_integration_data/go.sum ./plugins/uspo_integration_data/.
   Папка plugins/<name> оканчивается на суффикс типа, если его ещё нет: AuthProvider — _auth_provider, Provider — _provider, Context — _context, Event — _event, Data — _data, Scheduler — _scheduler. Имя плагина в YAML и в var Plugin этим суффиксом не меняется.
   Плагин, который читает свои ключи конфига, задаёт описание параметров ParamsInfo в params.go через SetParamsInfo. В описание входят только эти ключи, без префикса типа. Класс без своих ключей своё описание не задаёт.
   У функции, структуры и типа сразу над объявлением пишется комментарий на русском: что это и зачем.
