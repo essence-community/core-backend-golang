@@ -6,7 +6,9 @@ import (
 	"share"
 	"share/utils"
 	"sort"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-playground/assert/v2"
 )
@@ -116,5 +118,49 @@ plugin:
 	}
 	if k, ok := param.GetString("k"); !ok || k != "v" {
 		t.Fatalf("k %q %v", k, ok)
+	}
+}
+
+func TestConfigLargeArrayLoad(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("plugin:\n  provider:\n")
+	for i := 0; i < 20; i++ {
+		fmt.Fprintf(&b, "    - name: p%d\n      actions:\n", i)
+		for j := 0; j < 15; j++ {
+			fmt.Fprintf(&b, "        - %d\n", j)
+		}
+	}
+
+	c := share.NewConfig()
+	done := make(chan error, 1)
+	go func() { done <- c.LoadYamlString(b.String()) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("LoadYamlString hung")
+	}
+
+	arr, ok := c.GetConfigArray("plugin.provider")
+	if !ok || len(arr) != 20 {
+		t.Fatalf("provider %v %d", ok, len(arr))
+	}
+	name1, _ := arr[1].GetString("name")
+	name10, _ := arr[10].GetString("name")
+	if name1 != "p1" || name10 != "p10" {
+		t.Fatalf("order name[1]=%q name[10]=%q", name1, name10)
+	}
+	actions, ok := arr[1].Get("actions")
+	if !ok {
+		t.Fatal("actions")
+	}
+	vals, ok := actions.([]utils.Value)
+	if !ok || len(vals) != 15 {
+		t.Fatalf("actions %T %v", actions, actions)
+	}
+	if fmt.Sprint(vals[1]) != "1" || fmt.Sprint(vals[10]) != "10" {
+		t.Fatalf("actions order %v", vals)
 	}
 }

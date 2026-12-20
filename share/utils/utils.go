@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"text/template"
 	"time"
@@ -372,7 +373,7 @@ func FlatMapValue(src Value, dest *ValueMap, k string) {
 		if k != "" {
 			arr := make([]string, 0)
 			for key := range dest.m {
-				if strings.HasPrefix(key, k) {
+				if hasKeyPathPrefix(key, k) {
 					if slices.Contains(arr, key) {
 						continue
 					}
@@ -390,7 +391,7 @@ func FlatMapValue(src Value, dest *ValueMap, k string) {
 		if k != "" {
 			arr := make([]string, 0)
 			for key := range dest.m {
-				if strings.HasPrefix(key, k) {
+				if hasKeyPathPrefix(key, k) {
 					if slices.Contains(arr, key) {
 						continue
 					}
@@ -408,7 +409,7 @@ func FlatMapValue(src Value, dest *ValueMap, k string) {
 		if k != "" {
 			arr := make([]string, 0)
 			for key := range dest.m {
-				if strings.HasPrefix(key, k) {
+				if hasKeyPathPrefix(key, k) {
 					if slices.Contains(arr, key) {
 						continue
 					}
@@ -426,7 +427,7 @@ func FlatMapValue(src Value, dest *ValueMap, k string) {
 		if k != "" {
 			arr := make([]string, 0)
 			for key := range dest.m {
-				if strings.HasPrefix(key, k) {
+				if hasKeyPathPrefix(key, k) {
 					if slices.Contains(arr, key) {
 						continue
 					}
@@ -444,7 +445,7 @@ func FlatMapValue(src Value, dest *ValueMap, k string) {
 		if k != "" {
 			arr := make([]string, 0)
 			for key := range dest.m {
-				if strings.HasPrefix(key, k) {
+				if hasKeyPathPrefix(key, k) {
 					if slices.Contains(arr, key) {
 						continue
 					}
@@ -462,7 +463,7 @@ func FlatMapValue(src Value, dest *ValueMap, k string) {
 		if k != "" {
 			arr := make([]string, 0)
 			for key := range dest.m {
-				if strings.HasPrefix(key, k) {
+				if hasKeyPathPrefix(key, k) {
 					if slices.Contains(arr, key) {
 						continue
 					}
@@ -497,6 +498,22 @@ func FlatMapValue(src Value, dest *ValueMap, k string) {
 		}
 	default:
 		dest.m[k] = v
+	}
+}
+
+// ключ узла совпадает с префиксом либо продолжается точкой или индексом массива
+func hasKeyPathPrefix(key, prefix string) bool {
+	if prefix == "" || key == prefix {
+		return true
+	}
+	if !strings.HasPrefix(key, prefix) {
+		return false
+	}
+	switch key[len(prefix)] {
+	case '.', '[':
+		return true
+	default:
+		return false
 	}
 }
 
@@ -546,7 +563,7 @@ func FlatMapToValue(allCache *ValueMap, key string, isModify bool, obj Value) Va
 
 	// Фильтруем ключи с нужным префиксом
 	for k, v := range allCache.m {
-		if key == "" || strings.HasPrefix(k, key) {
+		if hasKeyPathPrefix(k, key) {
 			filter.m[k] = v
 		}
 	}
@@ -573,13 +590,22 @@ func FlatMapToValue(allCache *ValueMap, key string, isModify bool, obj Value) Va
 			} else if indexObj == -1 && indexArr > -1 {
 				subKey = subKey[:(indexArr)]
 			}
-			res[subKey] = FlatMapToValue(filter, IfThenElseString(key == "", subKey, key+"."+subKey), isModify, obj)
+			if _, ok := res[subKey]; !ok {
+				res[subKey] = FlatMapToValue(filter, IfThenElseString(key == "", subKey, key+"."+subKey), isModify, obj)
+			}
 		}
 	}
 
 	// Если есть массивы, возвращаем отсортированный массив
 	if len(arr) > 0 {
-		sort.Strings(arr)
+		sort.Slice(arr, func(i, j int) bool {
+			ni, errI := strconv.Atoi(arr[i])
+			nj, errJ := strconv.Atoi(arr[j])
+			if errI == nil && errJ == nil {
+				return ni < nj
+			}
+			return arr[i] < arr[j]
+		})
 		result := make([]Value, 0)
 		for _, v := range arr {
 			if val, ok := res[v]; ok {
