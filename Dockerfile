@@ -30,7 +30,7 @@ ARG USERGID=1001
 ARG GROUPGID=1001
 
 RUN apk add --no-cache curl; \
-  adduser -g ${GROUPGID} -u ${USERGID} ungate
+  adduser -H -D -g ${GROUPGID} -u ${USERGID} ungate
 
 COPY --from=build /usr/lib/libgcc_s.so.1 /usr/lib/libgcc_s.so.1
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
