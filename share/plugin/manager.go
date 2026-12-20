@@ -57,6 +57,7 @@ type PluginInit interface {
 	InitDataPlugin(name string, param *share.Config) (DataPlugin, error)                 // Инициализация плагина данных
 	InitEventPlugin(name string, param *share.Config) (EventPlugin, error)               // Инициализация плагина событий
 	InitSchedulerPlugin(name string, param *share.Config) (SchedulerPlugin, error)       // Инициализация плагина планировщика
+	ParamsInfo() ParamsInfo                                                              // Описание параметров. Нет своего — базовое описание типа
 }
 
 // NullInitPlugin - реализация PluginInit с поддержкой только одного типа плагина
@@ -70,6 +71,7 @@ type NullInitPlugin struct {
 	initDataPlugin         InitDataPlugin         // Функция инициализации плагина данных
 	initEventPlugin        InitEventPlugin        // Функция инициализации плагина событий
 	initSchedulerPlugin    InitSchedulerPlugin    // Функция инициализации плагина планировщика
+	paramsInfo             ParamsInfo             // Своё описание. nil — базовое описание типа
 }
 
 // InitAuthProviderPlugin реализует PluginInit.InitAuthProviderPlugin
@@ -110,6 +112,19 @@ func (n *NullInitPlugin) Name() string {
 // PluginType реализует PluginInit.PluginType
 func (n *NullInitPlugin) PluginType() PluginType {
 	return n.pluginType
+}
+
+// ParamsInfo реализует PluginInit.ParamsInfo
+func (n *NullInitPlugin) ParamsInfo() ParamsInfo {
+	if n.paramsInfo != nil {
+		return n.paramsInfo
+	}
+	return BaseParams(n.pluginType)
+}
+
+// SetParamsInfo задаёт своё описание параметров класса.
+func (n *NullInitPlugin) SetParamsInfo(info ParamsInfo) {
+	n.paramsInfo = info
 }
 
 // NullInitAuthProviderPlugin - заглушка для инициализации плагина аутентификации

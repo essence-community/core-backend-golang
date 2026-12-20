@@ -7,6 +7,7 @@ import (
 	"share/db"
 	"share/plugin"
 	"share/utils"
+	"strings"
 	"sync"
 	"time"
 
@@ -358,6 +359,113 @@ FROM ` + i.userTable + ` t where t.ck_d_provider = :provider
 		}
 	}
 	return
+}
+
+// ListUsers возвращает пользователей хранилища.
+func (i *DataBaseStore) ListUsers() []map[string]any {
+	query := db.NewQuery(`
+-- SELECT user
+SELECT t.ck_id as id, t.ck_d_provider as provider, t.cv_login as login, t.cct_data as data
+FROM ` + i.userTable + ` t
+	`)
+	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
+	if err != nil {
+		return nil
+	}
+	arr := make([]map[string]any, 0)
+	for val := range res.Result {
+		provider := asText(val["provider"])
+		id := asText(val["id"])
+		if provider != "" && strings.HasSuffix(id, ":"+provider) {
+			id = strings.TrimSuffix(id, ":"+provider)
+		}
+		row := map[string]any{
+			"ck_id":         id,
+			"ck_d_provider": provider,
+			"cv_login":      asText(val["login"]),
+		}
+		data := decodeMap(val["data"])
+		for k, v := range data {
+			row["data_"+k] = v
+		}
+		arr = append(arr, row)
+	}
+	return arr
+}
+
+// ListSessions возвращает живые сессии хранилища.
+func (i *DataBaseStore) ListSessions() []map[string]any {
+	query := db.NewQuery(`
+-- SELECT session
+SELECT t.ck_id as id, t.cct_data as data
+FROM ` + i.sessionTable + ` t where not t.cl_delete and t.ct_expire > now()
+	`)
+	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
+	if err != nil {
+		return i.cachedSessions()
+	}
+	arr := make([]map[string]any, 0)
+	for val := range res.Result {
+		var sess share.Session
+		switch value := val["data"].(type) {
+		case string:
+			_ = json.Unmarshal([]byte(value), &sess)
+		case []byte:
+			_ = json.Unmarshal(value, &sess)
+		case map[string]any:
+			raw, _ := json.Marshal(value)
+			_ = json.Unmarshal(raw, &sess)
+		}
+		if sid := asText(val["id"]); sid != "" {
+			if id, err := uuid.Parse(sid); err == nil {
+				sess.SessionId = id
+			}
+		}
+		arr = append(arr, sessionRow(&sess))
+	}
+	return arr
+}
+
+func (i *DataBaseStore) cachedSessions() []map[string]any {
+	i.RLock()
+	defer i.RUnlock()
+	arr := make([]map[string]any, 0, len(i.session))
+	now := time.Now()
+	for _, sess := range i.session {
+		if sess == nil || sess.session == nil || now.After(sess.session.Expire) {
+			continue
+		}
+		arr = append(arr, sessionRow(sess.session))
+	}
+	return arr
+}
+
+func decodeMap(v any) map[string]any {
+	switch value := v.(type) {
+	case map[string]any:
+		return value
+	case string:
+		var obj map[string]any
+		if json.Unmarshal([]byte(value), &obj) == nil {
+			return obj
+		}
+	case []byte:
+		var obj map[string]any
+		if json.Unmarshal(value, &obj) == nil {
+			return obj
+		}
+	}
+	return nil
+}
+
+func asText(v any) string {
+	if v == nil {
+		return ""
+	}
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return ""
 }
 
 // SaveSession implements plugin.SessionStore.

@@ -69,22 +69,22 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 			user := User{
 				Data: make(map[string]any),
 			}
-			if login, ok := val.GetString("cv_login"); ok {
+			if login, ok := val.GetString("login"); ok {
 				user.Login = login
 				user.Pwd = login
 				user.Id = login
 			}
-			if val, ok := val.GetString("cv_password"); ok {
+			if val, ok := val.GetString("password"); ok {
 				user.Pwd = val
 			}
-			if val, ok := val.GetString("ck_id"); ok {
+			if val, ok := val.GetString("id"); ok {
 				user.Id = val
 			}
-			if action, ok := val.GetStringArray("ca_actions"); ok {
+			if action, ok := val.GetStringArray("actions"); ok {
 				user.Action = action
 			}
 			for k, v := range val.GetAllTree() {
-				if k == "cv_password" {
+				if k == "password" {
 					continue
 				}
 				user.Data[k] = v

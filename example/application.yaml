@@ -59,7 +59,7 @@ plugin:
     context: mock
     parameter:
       users: |
-        [{"ck_id":"4fd05ca9-3a9e-4d66-82df-886dfa082113","cv_name":"admin_core","cv_email":null,"cv_login":"admin_core","cv_surname":"admin_core","cv_timezone":"+03:00","cv_patronymic":null,"ca_actions":[491,492,497,498,499,500,503,504,511,512,515,516,533,534,692,693,704,705,1001,1002,20000,20001],"type_auth_provider":"COREAUTHPG","ca_department":[],"session":"s:P4DuXnr26ik7db0cS9Czc2LR2Ov7KLc9.c9716e101345e4e2ad65e934d6bc1c22c31998abad3ff977cc94f2253b7ebd91"}]
+        [{"id":"4fd05ca9-3a9e-4d66-82df-886dfa082113","cv_name":"admin_core","cv_email":null,"login":"admin_core","cv_surname":"admin_core","cv_timezone":"+03:00","cv_patronymic":null,"actions":[491,492,497,498,499,500,503,504,511,512,515,516,533,534,692,693,704,705,1001,1002,20000,20001],"type_auth_provider":"COREAUTHPG","ca_department":[],"session":"s:P4DuXnr26ik7db0cS9Czc2LR2Ov7KLc9.c9716e101345e4e2ad65e934d6bc1c22c31998abad3ff977cc94f2253b7ebd91"}]
   - name: meta
     plugin: database
     context: essence

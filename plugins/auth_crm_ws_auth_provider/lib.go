@@ -44,8 +44,8 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 	if !ok || minutes == 0 {
 		minutes = 60
 	}
-	audit, _ := param.GetString("cl_audit")
-	system, _ := param.GetString("cn_system")
+	audit, _ := param.GetString("audit")
+	system, _ := param.GetString("system")
 	p := &ProviderPlugin{
 		AuthProviderPlugin: plugin.NewNullAuthProviderPlugin(name, param),
 		name:               name,

@@ -1,6 +1,7 @@
 go 1.24.2
 
 use (
+	./plugins/admin_gate_provider
 	./plugins/ad_auth_auth_provider
 	./plugins/auth_crm_ws_auth_provider
 	./plugins/assets_storage_data

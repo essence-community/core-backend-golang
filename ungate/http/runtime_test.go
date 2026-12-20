@@ -24,6 +24,15 @@ func TestRegisterProcessRuntime(t *testing.T) {
 	if err := share.DropProvider("ctx", "missing"); err != nil {
 		t.Fatal(err)
 	}
+	if users := share.ContextUsers("missing"); len(users) != 0 {
+		t.Fatalf("users %v", users)
+	}
+	if sessions := share.ContextSessions(); len(sessions) != 0 {
+		t.Fatalf("sessions %v", sessions)
+	}
+	if err := share.BroadcastCluster("reloadProvider", []byte(`{"name":"missing"}`)); err != nil {
+		t.Fatal(err)
+	}
 	if logs.Len() != 0 {
 		t.Fatalf("runtime still unregistered: %v", logs.All())
 	}

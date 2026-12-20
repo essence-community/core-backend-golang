@@ -18,10 +18,10 @@ func TestMain(m *testing.M) {
 func pluginEncode(t *testing.T, code, path string, before bool) plugin.DataPlugin {
 	t.Helper()
 	cfg := share.NewConfig()
-	cfg.Set("fvTypeEncode", code)
-	cfg.Set("fvPath", path)
-	cfg.Set("flBefore", before)
-	cfg.Set("flFinal", false)
+	cfg.Set("typeEncode", code)
+	cfg.Set("path", path)
+	cfg.Set("before", before)
+	cfg.Set("final", false)
 	pl, err := NewPlugin("encoder", cfg)
 	if err != nil {
 		t.Fatal(err)

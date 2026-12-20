@@ -80,6 +80,75 @@ func GetPluginManager() *PluginManager {
 	return &globalPluginManager
 }
 
+// ClassNames возвращает имена загруженных классов указанного типа.
+func (c *PluginManager) ClassNames(kind string) []string {
+	c.Lock()
+	defer c.Unlock()
+	var src map[string]splugin.PluginInit
+	switch kind {
+	case "provider":
+		src = c.providerPlugins
+	case "auth":
+		names := make([]string, 0, len(c.providerPlugins)+len(c.authProviderPlugins))
+		for name := range c.providerPlugins {
+			names = append(names, name)
+		}
+		for name := range c.authProviderPlugins {
+			names = append(names, name)
+		}
+		return names
+	case "context":
+		src = c.contextPlugins
+	case "data":
+		src = c.dataPlugins
+	case "event":
+		src = c.eventPlugins
+	case "scheduler":
+		src = c.schedulerPlugins
+	default:
+		return nil
+	}
+	names := make([]string, 0, len(src))
+	for name := range src {
+		names = append(names, name)
+	}
+	return names
+}
+
+// ClassParams возвращает описание параметров загруженного класса.
+func (c *PluginManager) ClassParams(kind, name string) splugin.ParamsInfo {
+	c.Lock()
+	defer c.Unlock()
+	var src map[string]splugin.PluginInit
+	var fallback splugin.PluginType
+	switch kind {
+	case "provider":
+		if p, ok := c.authProviderPlugins[name]; ok {
+			return p.ParamsInfo()
+		}
+		src = c.providerPlugins
+		fallback = splugin.ProviderPluginType
+	case "context":
+		src = c.contextPlugins
+		fallback = splugin.ContextPluginType
+	case "data":
+		src = c.dataPlugins
+		fallback = splugin.DataPluginType
+	case "event":
+		src = c.eventPlugins
+		fallback = splugin.EventPluginType
+	case "scheduler":
+		src = c.schedulerPlugins
+		fallback = splugin.SchedulerPluginType
+	default:
+		return nil
+	}
+	if p, ok := src[name]; ok {
+		return p.ParamsInfo()
+	}
+	return splugin.BaseParams(fallback)
+}
+
 func (c *PluginManager) GetContextPlugin(name string) (splugin.ContextPlugin, error) {
 	c.Lock()
 	defer c.Unlock()

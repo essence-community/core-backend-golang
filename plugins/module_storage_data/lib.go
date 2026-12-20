@@ -40,22 +40,22 @@ func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 	if param == nil {
 		return pl, nil
 	}
-	if s, ok := param.GetString("cvTypeStorage"); ok && s != "" {
+	if s, ok := param.GetString("typeStorage"); ok && s != "" {
 		pl.kind = s
 	}
-	if s, ok := param.GetString("cvPath"); ok {
+	if s, ok := param.GetString("path"); ok {
 		pl.root = s
 	}
-	if s, ok := param.GetString("cvS3Bucket"); ok {
+	if s, ok := param.GetString("s3Bucket"); ok {
 		pl.bucket = s
 	}
-	if s, ok := param.GetString("cvS3Url"); ok {
+	if s, ok := param.GetString("s3Url"); ok {
 		pl.endpoint = s
 	}
-	if s, ok := param.GetString("cvS3KeyId"); ok {
+	if s, ok := param.GetString("s3KeyId"); ok {
 		pl.key = s
 	}
-	if s, ok := param.GetString("cvS3SecretKey"); ok {
+	if s, ok := param.GetString("s3SecretKey"); ok {
 		pl.secret = s
 	}
 	return pl, nil

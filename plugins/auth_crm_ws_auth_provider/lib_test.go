@@ -28,8 +28,8 @@ func TestCrm(t *testing.T) {
 	cfg.Set("queryToken", "token")
 	cfg.Set("urlCrmTemplate", "https://crm/{cv_host}/{cv_path}")
 	cfg.Set("nsiGateUrl", "http://nsi")
-	cfg.Set("cl_audit", "1")
-	cfg.Set("cn_system", "7")
+	cfg.Set("audit", "1")
+	cfg.Set("system", "7")
 	pl, err := NewProviderPlugin("auth_crm_ws", cfg)
 	if err != nil {
 		t.Fatal(err)

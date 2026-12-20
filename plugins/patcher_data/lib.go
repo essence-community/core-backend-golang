@@ -36,13 +36,13 @@ func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 	if param == nil {
 		return pl, nil
 	}
-	endpoint, _ := param.GetString("cvS3Url")
+	endpoint, _ := param.GetString("s3Url")
 	if endpoint == "" {
 		return pl, nil
 	}
-	bucket, _ := param.GetString("cvS3Bucket")
-	key, _ := param.GetString("cvS3KeyId")
-	secret, _ := param.GetString("cvS3SecretKey")
+	bucket, _ := param.GetString("s3Bucket")
+	key, _ := param.GetString("s3KeyId")
+	secret, _ := param.GetString("s3SecretKey")
 	st, err := newMinio(endpoint, key, secret, bucket)
 	if err != nil {
 		return nil, err

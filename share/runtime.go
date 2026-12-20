@@ -13,8 +13,15 @@ type Runtime struct {
 	Send          func(user, provider, text string)
 	SendAll       func(text string)
 	SetMask       func(on bool)
-	ReloadEssence func()
-	DropProvider  func(contextName, providerName string) error
+	ReloadEssence   func()
+	DropProvider    func(contextName, providerName string) error
+	ContextUsers         func(contextName string) []map[string]any
+	ContextSessions      func() []map[string]any
+	Broadcast            func(query string, data []byte) error
+	PluginClasses        func(kind string) []string
+	PluginParams         func(kind, name string) any
+	ReloadContext        func(name string) error
+	DropContextProviders func(contextName string) error
 }
 
 var (
@@ -94,4 +101,75 @@ func DropProvider(contextName, providerName string) error {
 		return nil
 	}
 	return fn(contextName, providerName)
+}
+
+// ContextUsers возвращает пользователей хранилища контекста.
+// Пока обработчик не зарегистрирован, список пуст.
+func ContextUsers(contextName string) []map[string]any {
+	fn := currentRuntime().ContextUsers
+	if fn == nil {
+		return nil
+	}
+	return fn(contextName)
+}
+
+// ContextSessions возвращает сессии контекстов конфига.
+// Пока обработчик не зарегистрирован, список пуст.
+func ContextSessions() []map[string]any {
+	fn := currentRuntime().ContextSessions
+	if fn == nil {
+		return nil
+	}
+	return fn()
+}
+
+// BroadcastCluster шлёт уже известную команду кластера остальным узлам.
+// Пока обработчик не зарегистрирован, вызов пишет отказ и возвращает nil.
+func BroadcastCluster(query string, data []byte) error {
+	fn := currentRuntime().Broadcast
+	if fn == nil {
+		zap.L().Error("cluster broadcast is not registered", zap.String("query", query))
+		return nil
+	}
+	return fn(query, data)
+}
+
+// PluginClasses возвращает имена загруженных классов типа.
+// Пока обработчик не зарегистрирован, список пуст.
+func PluginClasses(kind string) []string {
+	fn := currentRuntime().PluginClasses
+	if fn == nil {
+		return nil
+	}
+	return fn(kind)
+}
+
+// PluginParams возвращает описание параметров класса.
+// Пока обработчик не зарегистрирован, описание пусто.
+func PluginParams(kind, name string) any {
+	fn := currentRuntime().PluginParams
+	if fn == nil {
+		return nil
+	}
+	return fn(kind, name)
+}
+
+// ReloadContext повторно инициализирует поднятый контекст.
+func ReloadContext(name string) error {
+	fn := currentRuntime().ReloadContext
+	if fn == nil {
+		zap.L().Error("context reload is not registered", zap.String("name", name))
+		return nil
+	}
+	return fn(name)
+}
+
+// DropContextProviders снимает поднятые провайдеры контекста.
+func DropContextProviders(contextName string) error {
+	fn := currentRuntime().DropContextProviders
+	if fn == nil {
+		zap.L().Error("context providers drop is not registered", zap.String("context", contextName))
+		return nil
+	}
+	return fn(contextName)
 }

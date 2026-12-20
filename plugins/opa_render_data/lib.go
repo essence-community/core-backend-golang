@@ -41,34 +41,34 @@ func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 	if param == nil {
 		return pl, nil
 	}
-	if s, ok := param.GetString("fvPath"); ok {
+	if s, ok := param.GetString("path"); ok {
 		pl.bin = s
 	}
-	if b, ok := param.GetBool("flBefore"); ok {
+	if b, ok := param.GetBool("before"); ok {
 		pl.before = b
 	}
-	if b, ok := param.GetBool("flFinal"); ok {
+	if b, ok := param.GetBool("final"); ok {
 		pl.final = b
 	}
-	if s, ok := param.GetString("fvPoliticPath"); ok && s != "" {
+	if s, ok := param.GetString("politicPath"); ok && s != "" {
 		pl.politic = s
 	}
-	if s, ok := param.GetString("fvInputPath"); ok && s != "" {
+	if s, ok := param.GetString("inputPath"); ok && s != "" {
 		pl.inputPath = s
 	}
-	if s, ok := param.GetString("fvDataPath"); ok && s != "" {
+	if s, ok := param.GetString("dataPath"); ok && s != "" {
 		pl.dataPath = s
 	}
-	if s, ok := param.GetString("fvQueryPath"); ok && s != "" {
+	if s, ok := param.GetString("queryPath"); ok && s != "" {
 		pl.queryPath = s
 	}
-	if s, ok := param.GetString("fvResultPath"); ok && s != "" {
+	if s, ok := param.GetString("resultPath"); ok && s != "" {
 		pl.result = s
 	}
-	if s, ok := param.GetString("fvDataDefault"); ok {
+	if s, ok := param.GetString("dataDefault"); ok {
 		pl.defData = s
 	}
-	if s, ok := param.GetString("fvQueryDefault"); ok && s != "" {
+	if s, ok := param.GetString("queryDefault"); ok && s != "" {
 		pl.defQuery = s
 	}
 	return pl, nil

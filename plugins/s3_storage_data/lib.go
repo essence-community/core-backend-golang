@@ -37,22 +37,22 @@ type DataPlugin struct {
 func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 	pl := &DataPlugin{DataPlugin: plugin.NewNullDataPlugin(name, param), dirColumn: "cv_dir"}
 	if param != nil {
-		if s, ok := param.GetString("cvBucket"); ok {
+		if s, ok := param.GetString("bucket"); ok {
 			pl.bucket = s
 		}
-		if s, ok := param.GetString("cvDirColumn"); ok && s != "" {
+		if s, ok := param.GetString("dirColumn"); ok && s != "" {
 			pl.dirColumn = s
 		}
-		if s, ok := param.GetString("cvDir"); ok {
+		if s, ok := param.GetString("dir"); ok {
 			pl.dir = s
 		}
-		if s, ok := param.GetString("cvS3Url"); ok {
+		if s, ok := param.GetString("s3Url"); ok {
 			pl.endpoint = s
 		}
-		if s, ok := param.GetString("cvKeyId"); ok {
+		if s, ok := param.GetString("keyId"); ok {
 			pl.key = s
 		}
-		if s, ok := param.GetString("cvSecretKey"); ok {
+		if s, ok := param.GetString("secretKey"); ok {
 			pl.secret = s
 		}
 	}

@@ -1,8 +1,10 @@
 package session
 
 import (
+	"fmt"
 	"share"
 	"share/plugin"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 type User struct {
 	Provider string
 	Id       string
+	Login    string
 	Data     map[string]any
 }
 
@@ -144,6 +147,76 @@ func (i *InMemoryStore) LoadUsers(provider string) (res []map[string]any, ok boo
 	return
 }
 
+// ListUsers возвращает пользователей хранилища с идентификатором, провайдером и логином.
+func (i *InMemoryStore) ListUsers() []map[string]any {
+	i.RLock()
+	defer i.RUnlock()
+	res := make([]map[string]any, 0, len(i.users))
+	for _, val := range i.users {
+		row := map[string]any{
+			"ck_id":         val.Id,
+			"ck_d_provider": val.Provider,
+			"cv_login":      val.Login,
+		}
+		for k, v := range val.Data {
+			row["data_"+k] = v
+		}
+		if val.Data != nil {
+			if actions, ok := val.Data["ca_actions"].([]any); ok {
+				row["cv_actions"] = joinAny(actions)
+			}
+			if deps, ok := val.Data["ca_department"].([]any); ok {
+				row["cv_departments"] = joinAny(deps)
+			}
+		}
+		res = append(res, row)
+	}
+	return res
+}
+
+// ListSessions возвращает открытые сессии хранилища.
+func (i *InMemoryStore) ListSessions() []map[string]any {
+	i.RLock()
+	defer i.RUnlock()
+	res := make([]map[string]any, 0, len(i.session))
+	now := time.Now()
+	for _, sess := range i.session {
+		if sess == nil || now.After(sess.Expire) {
+			continue
+		}
+		res = append(res, sessionRow(sess))
+	}
+	return res
+}
+
+func sessionRow(sess *share.Session) map[string]any {
+	row := map[string]any{
+		"id":         sess.Id,
+		"login":      sess.Login,
+		"provider":   sess.Provider,
+		"session_id": sess.SessionId.String(),
+	}
+	for k, v := range sess.Data {
+		row[k] = v
+	}
+	return row
+}
+
+func joinAny(items []any) string {
+	parts := make([]string, 0, len(items))
+	for _, item := range items {
+		parts = append(parts, stringify(item))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func stringify(v any) string {
+	if v == nil {
+		return ""
+	}
+	return fmt.Sprint(v)
+}
+
 // SaveCache implements plugin.SessionStore.
 func (i *InMemoryStore) SaveCache(id string, data map[string]any) bool {
 	i.Lock()
@@ -159,6 +232,7 @@ func (i *InMemoryStore) SaveUser(id string, provider string, login string, data 
 	i.users[id+"_"+provider] = User{
 		Id:       id,
 		Provider: provider,
+		Login:    login,
 		Data:     data,
 	}
 	return true

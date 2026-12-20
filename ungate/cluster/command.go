@@ -22,6 +22,24 @@ func Bind(n *Node) {
 	liveNode = n
 }
 
+// Broadcast шлёт уже известную команду остальным узлам. Нет узла — выход без ошибки.
+func Broadcast(query string, data []byte) error {
+	if liveNode == nil {
+		return nil
+	}
+	self := liveNode.cfg.Node
+	var first error
+	for _, srv := range liveNode.Servers() {
+		if srv.Name == "" || srv.Name == self {
+			continue
+		}
+		if _, err := liveNode.Call(srv.Name, query, data); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
 // Execute исполняет команду кластера. Неизвестное имя — ошибка.
 func Execute(query string, data []byte) ([]byte, error) {
 	var body map[string]any

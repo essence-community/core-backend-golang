@@ -45,8 +45,8 @@ func zipModule(t *testing.T) []byte {
 func TestUnzip(t *testing.T) {
 	dir := t.TempDir()
 	cfg := share.NewConfig()
-	cfg.Set("cvTypeStorage", "dir")
-	cfg.Set("cvPath", dir)
+	cfg.Set("typeStorage", "dir")
+	cfg.Set("path", dir)
 	pl, _ := NewPlugin("module_storage", cfg)
 	ctx := plugin.NewContext()
 	ctx.Action = plugin.UploadAction
@@ -83,8 +83,8 @@ func TestDeleteVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := share.NewConfig()
-	cfg.Set("cvTypeStorage", "dir")
-	cfg.Set("cvPath", dir)
+	cfg.Set("typeStorage", "dir")
+	cfg.Set("path", dir)
 	pl, _ := NewPlugin("module_storage", cfg)
 	ctx := plugin.NewContext()
 	ctx.Action = plugin.SingleAction

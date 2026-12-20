@@ -27,22 +27,22 @@ type DataPlugin struct {
 func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 	pl := &DataPlugin{DataPlugin: plugin.NewNullDataPlugin(name, param), before: true, finalPath: "jt_return_form_data.output"}
 	if param != nil {
-		if s, ok := param.GetString("fvTypeEncode"); ok {
+		if s, ok := param.GetString("typeEncode"); ok {
 			pl.typeCode = s
 		}
-		if s, ok := param.GetString("fvTypeEncodePath"); ok {
+		if s, ok := param.GetString("typeEncodePath"); ok {
 			pl.typePath = s
 		}
-		if s, ok := param.GetString("fvPath"); ok {
+		if s, ok := param.GetString("path"); ok {
 			pl.path = s
 		}
-		if b, ok := param.GetBool("flBefore"); ok {
+		if b, ok := param.GetBool("before"); ok {
 			pl.before = b
 		}
-		if b, ok := param.GetBool("flFinal"); ok {
+		if b, ok := param.GetBool("final"); ok {
 			pl.final = b
 		}
-		if s, ok := param.GetString("fvFinalPath"); ok && s != "" {
+		if s, ok := param.GetString("finalPath"); ok && s != "" {
 			pl.finalPath = s
 		}
 	}

@@ -32,10 +32,10 @@ type DataPlugin struct {
 func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 	pl := &DataPlugin{DataPlugin: plugin.NewNullDataPlugin(name, param), delim: ";", pack: 500000, files: map[string]kept{}}
 	if param != nil {
-		if s, ok := param.GetString("cvCsvDelimiter"); ok && s != "" {
+		if s, ok := param.GetString("csvDelimiter"); ok && s != "" {
 			pl.delim = s
 		}
-		if n, ok := param.GetInt("cnRowSize"); ok && n > 0 {
+		if n, ok := param.GetInt("rowSize"); ok && n > 0 {
 			pl.pack = n
 		}
 	}

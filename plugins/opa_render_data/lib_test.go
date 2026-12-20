@@ -29,11 +29,11 @@ func script(t *testing.T) string {
 
 func TestBefore(t *testing.T) {
 	cfg := share.NewConfig()
-	cfg.Set("fvPath", script(t))
-	cfg.Set("flBefore", true)
-	cfg.Set("flFinal", false)
-	cfg.Set("fvPoliticPath", "policy")
-	cfg.Set("fvInputPath", "input")
+	cfg.Set("path", script(t))
+	cfg.Set("before", true)
+	cfg.Set("final", false)
+	cfg.Set("politicPath", "policy")
+	cfg.Set("inputPath", "input")
 	pl, _ := NewPlugin("opa_render", cfg)
 	ctx := plugin.NewContext()
 	(*ctx.Query.GetInput())["policy"] = "package p"
@@ -49,10 +49,10 @@ func TestBefore(t *testing.T) {
 
 func TestAfter(t *testing.T) {
 	cfg := share.NewConfig()
-	cfg.Set("fvPath", script(t))
-	cfg.Set("flBefore", false)
-	cfg.Set("fvPoliticPath", "jt_result.0.policy")
-	cfg.Set("fvInputPath", "jt_result.0.input")
+	cfg.Set("path", script(t))
+	cfg.Set("before", false)
+	cfg.Set("politicPath", "jt_result.0.policy")
+	cfg.Set("inputPath", "jt_result.0.input")
 	pl, _ := NewPlugin("opa_render", cfg)
 	ctx := plugin.NewContext()
 	in := share.NewResult()
@@ -72,10 +72,10 @@ func TestAfter(t *testing.T) {
 
 func TestNoPolicy(t *testing.T) {
 	cfg := share.NewConfig()
-	cfg.Set("fvPath", script(t))
-	cfg.Set("flBefore", true)
-	cfg.Set("fvPoliticPath", "policy")
-	cfg.Set("fvInputPath", "input")
+	cfg.Set("path", script(t))
+	cfg.Set("before", true)
+	cfg.Set("politicPath", "policy")
+	cfg.Set("inputPath", "input")
 	pl, _ := NewPlugin("opa_render", cfg)
 	ctx := plugin.NewContext()
 	(*ctx.Query.GetInput())["input"] = "{}"

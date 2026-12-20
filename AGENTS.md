@@ -27,6 +27,10 @@ Go workspace `1.24.2` (`go.work`). HTTP-сервер `ungate` (gin) грузит
 
 Плагин экспортирует `var Plugin` типа `plugin.PluginInit`. Типы: `ProviderPlugin`, `AuthProviderPlugin`, `ContextPlugin`, `DataPlugin`, `EventPlugin`, `SchedulerPlugin`. Заготовки: `plugin.NewNullInitProviderPlugin`, `NewNullInitAuthProviderPlugin`, `NewNullInitContextPlugin`, `NewNullInitDataPlugin`, `NewNullInitEventPlugin`, `NewNullInitSchedulerPlugin`. Новый плагин — новый модуль в `plugins/`, `replace share => ../../share`, строка в `go.work`. Папка модуля оканчивается на суффикс типа, если его ещё нет: AuthProvider — `_auth_provider`, Provider — `_provider`, Context — `_context`, Event — `_event`, Data — `_data`, Scheduler — `_scheduler`. Имя в YAML и в `var Plugin` суффикс папки не меняет.
 
+Плагин, который читает свои ключи конфига, задаёт описание параметров `ParamsInfo` в `params.go` через `SetParamsInfo`. В описание входят только эти ключи, без префикса типа. Класс без своих ключей своё описание не задаёт.
+
+У функции, структуры и типа сразу над объявлением пишется комментарий на русском: что это и зачем.
+
 Ошибки наружу из плагина: `share.ProcessError` и коды из `share/error_gate`. Ошибку, которую возвращаешь наверх, здесь не логировать: обернуть и вернуть. Лог — там, где ошибка дальше не возвращается (HTTP, `main`, горутина без возврата).
 
 Проверка: `go test` в затронутом модуле. Тесты есть в `share` (`config_test.go`).
