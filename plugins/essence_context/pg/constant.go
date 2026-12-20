@@ -86,7 +86,7 @@ select
 		join t_attr a2 on a2.ck_id = tpa.ck_attr 
 		join t_d_attr_data_type da on da.ck_id = a2.ck_d_data_type 
 		where 
-			tpa.ck_page = p.ck_id)::text, '{}')::jsonb) as json 
+			tpa.ck_page = p.ck_id)::text, '{}')::jsonb)) as json 
 from 
 	t_page p 
 join temp_tree_page ttp  
@@ -182,6 +182,7 @@ func assessDenied() (res map[string]any) {
 	res = make(map[string]any)
 	err := make(map[string]any)
 	err["513"] = []string{}
+	res["ck_id"] = ""
 	res["cv_error"] = err
 	return
 }

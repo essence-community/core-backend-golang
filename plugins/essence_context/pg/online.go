@@ -180,7 +180,10 @@ func (c *ContextOnlinePlugin) loadPage(context *plugin.Context, pageId string) (
 	input := (*query.GetInput())
 	input["id"] = pageId
 	arr, exist, e := c.dataSource.HandleSingleWithQuery(context.Ctx, query, db.NewOptionHandler())
-	if e != nil || !exist {
+	if e != nil {
+		return nil, error_gate.PLUGIN_ERROR
+	}
+	if !exist {
 		return nil, nil
 	}
 	return arr, nil
@@ -244,10 +247,6 @@ func (c *ContextOnlinePlugin) InitContext(context *plugin.Context) (res *share.R
 	if context.QueryName == "" {
 		return nil, error_gate.NOTFOUND_QUERY
 	}
-	if c.isSysSettingsQuery(context.QueryName) {
-		res, err = c.getSetting(context)
-		return
-	}
 	switch context.QueryName {
 	case GET_PAGE_2_QUERY:
 		res, err = c.findPages(context, "3")
@@ -263,6 +262,8 @@ func (c *ContextOnlinePlugin) InitContext(context *plugin.Context) (res *share.R
 		res, err = resetMetaCache(context, c.Init)
 	case MODIFY_DEFAULT_DEPARTMENT_QUERY:
 		res, err = modifyDefaultDepartment(context)
+	case GET_SYS_SETTINGS_QUERY:
+		res, err = c.getSetting(context)
 	default:
 		res, _, err = c.findQuery(context)
 	}

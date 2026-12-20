@@ -20,17 +20,6 @@ const (
 // символы имени HTTP-заголовка, которые в ключе настройки заменяются на подчёркивание
 var headerSymbol = regexp.MustCompile("[`~/\\.\\\\\\!\\-#%\\?&\\^\\(\\)\\[\\]\\;\\:\"\\'\\+\\*]+")
 
-// isSysSettingsQuery проверяет, что имя запроса — выдача системных настроек
-func (c *ContextOnlinePlugin) isSysSettingsQuery(name string) bool {
-	want := GET_SYS_SETTINGS_QUERY
-	if c.param != nil {
-		if s, ok := c.param.GetString("getSysSettings"); ok && s != "" {
-			want = strings.ToUpper(s)
-		}
-	}
-	return name == want
-}
-
 // headerPrefix возвращает префикс заголовков, которые попадают в настройки
 func (c *ContextOnlinePlugin) headerPrefix() string {
 	if c.param != nil {

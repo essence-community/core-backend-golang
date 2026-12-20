@@ -186,6 +186,7 @@ func (p *Postgres) HandleArrayWithQuery(context context.Context, query Query, op
 	if err != nil {
 		return
 	}
+	defer conn.Release()
 
 	res, err = handleArrayWithQuery(context, conn.Conn(), query, option)
 
@@ -203,6 +204,7 @@ func (p *Postgres) HandleSingleWithQuery(context context.Context, query Query, o
 	if err != nil {
 		return
 	}
+	defer conn.Release()
 
 	arr, err := handleArrayWithQuery(context, conn.Conn(), query, option)
 
@@ -324,6 +326,7 @@ func handleResultWithQuery(context context.Context, conn *pgx.Conn, query Query,
 	}
 
 	go func() {
+		defer rows.Close()
 		for rows.Next() {
 			if val, err := rowToMap(rows); err == nil {
 				res.Result <- val
@@ -344,14 +347,17 @@ func handleArrayWithQuery(context context.Context, conn *pgx.Conn, query Query, 
 	if err != nil {
 		return res, err
 	}
+	defer rows.Close()
 
 	for rows.Next() {
-		if val, err := rowToMap(rows); err == nil {
-			res = append(res, val)
+		val, err := rowToMap(rows)
+		if err != nil {
+			return res, err
 		}
+		res = append(res, val)
 	}
 
-	return res, nil
+	return res, rows.Err()
 }
 
 func afterConnect(ctx context.Context, c *pgx.Conn) error {

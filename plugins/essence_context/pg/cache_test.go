@@ -36,6 +36,9 @@ func (f *fakeDS) HandleResultWithQuery(context.Context, db.Query, db.OptionHandl
 }
 func (f *fakeDS) HandleSingleWithQuery(_ context.Context, query db.Query, _ db.OptionHandler) (map[string]any, bool, error) {
 	f.singles++
+	if f.fail {
+		return nil, false, fmt.Errorf("db down")
+	}
 	id, _ := (*query.GetInput())["id"].(string)
 	if row, ok := f.one[id]; ok {
 		return row, true, nil

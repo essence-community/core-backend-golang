@@ -4,6 +4,7 @@ import (
 	"share"
 	"share/error_gate"
 	"share/plugin"
+	"strings"
 	"testing"
 	"time"
 
@@ -231,6 +232,34 @@ func TestPageAnonymousAction(t *testing.T) {
 	res, err := pl.InitContext(newCtx(GET_PAGE_QUERY, pageJSON()))
 	if err != nil || res == nil {
 		t.Fatalf("anonymous res %v err %v", res, err)
+	}
+}
+
+func TestPageLoadErrorIsNotAccessDenied(t *testing.T) {
+	ds := &fakeDS{fail: true}
+	pl, err := NewOnlineContextPlugin("essence", nil, ds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := pl.InitContext(newCtx(GET_PAGE_2_QUERY, pageJSON()))
+	if err != error_gate.PLUGIN_ERROR || res != nil {
+		t.Fatalf("ошибка БД должна быть PLUGIN_ERROR, res %v err %v", res, err)
+	}
+}
+
+func TestAccessDeniedHasCkId(t *testing.T) {
+	if ASSESS_DENIED["ck_id"] != "" {
+		t.Fatalf("accessDenied %#v", ASSESS_DENIED)
+	}
+	if _, ok := ASSESS_DENIED["cv_error"]; !ok {
+		t.Fatalf("accessDenied %#v", ASSESS_DENIED)
+	}
+}
+
+// TestPageSQLClosesJsonObject проверяет, что PAGE_SQL закрывает jsonb_build_object перед as json
+func TestPageSQLClosesJsonObject(t *testing.T) {
+	if !strings.Contains(FIND_PAGE_SQL, ")::jsonb)) as json") {
+		t.Fatal("PAGE_SQL должен закрыть jsonb_build_object перед as json")
 	}
 }
 

@@ -406,10 +406,6 @@ func (c *ContextCachePlugin) InitContext(context *plugin.Context) (res *share.Re
 	if res = c.cachedResult(context); res != nil {
 		return res, nil
 	}
-	if c.isSysSettingsQuery(context.QueryName) {
-		res, err = c.getSetting(context)
-		return
-	}
 	switch context.QueryName {
 	case GET_PAGE_2_QUERY:
 		res, err = c.findPages(context, "3")
@@ -425,6 +421,8 @@ func (c *ContextCachePlugin) InitContext(context *plugin.Context) (res *share.Re
 		res, err = resetMetaCache(context, c.Init)
 	case MODIFY_DEFAULT_DEPARTMENT_QUERY:
 		res, err = modifyDefaultDepartment(context)
+	case GET_SYS_SETTINGS_QUERY:
+		res, err = c.getSetting(context)
 	default:
 		res, _, err = c.findQuery(context)
 	}
@@ -432,11 +430,8 @@ func (c *ContextCachePlugin) InitContext(context *plugin.Context) (res *share.Re
 }
 
 func (c *ContextCachePlugin) cachedResult(context *plugin.Context) *share.Result {
-	if c.isSysSettingsQuery(context.QueryName) {
-		return nil
-	}
 	switch context.QueryName {
-	case GET_PAGE_2_QUERY, GET_PAGE_QUERY, GET_PAGE_OBJECTS_QUERY, GET_PAGE_OBJECT_QUERY, MODIFY_QUERY, META_RESET_CACHE_QUERY, MODIFY_DEFAULT_DEPARTMENT_QUERY:
+	case GET_PAGE_2_QUERY, GET_SYS_SETTINGS_QUERY, GET_PAGE_QUERY, GET_PAGE_OBJECTS_QUERY, GET_PAGE_OBJECT_QUERY, MODIFY_QUERY, META_RESET_CACHE_QUERY, MODIFY_DEFAULT_DEPARTMENT_QUERY:
 		return nil
 	}
 	row, ok := c.queryRow(context.QueryName)

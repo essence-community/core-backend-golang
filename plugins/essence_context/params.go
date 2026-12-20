@@ -20,6 +20,5 @@ var pluginParams = plugin.ParamsInfo{
 		},
 	},
 	"enableCache":         {Name: "Кэш", Type: plugin.ParamBoolean},
-	"getSysSettings":      {Name: "Наименование запроса настроек", Type: plugin.ParamString},
 	"headerPrefixSetting": {Name: "Префикс header параметров", Type: plugin.ParamString},
 }
