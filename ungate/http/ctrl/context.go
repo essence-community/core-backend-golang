@@ -256,8 +256,14 @@ func LoadRouterContext(router *gin.Engine) error {
 				store.SecretCookie = append(secret, []byte("_cookie")...)
 				store.SecretParam = append(secret, []byte("_param")...)
 			}
-			sessConf, _ := conf.GetConfig("sessionStore")
-			cookieParam, _ := sessConf.GetConfig("cookie")
+			sessConf, ok := conf.GetConfig("sessionStore")
+			if !ok {
+				sessConf = share.NewConfig()
+			}
+			cookieParam, ok := sessConf.GetConfig("cookie")
+			if !ok {
+				cookieParam = share.NewConfig()
+			}
 			if cookieName, ok := cookieParam.GetString("name"); ok {
 				store.CookieName = cookieName
 			}

@@ -9,6 +9,8 @@ import (
 	"share"
 	splugin "share/plugin"
 	"strings"
+
+	"go.uber.org/zap"
 )
 
 func (c *PluginManager) Init() error {
@@ -30,10 +32,12 @@ func (c *PluginManager) Init() error {
 			// Load the plugin
 			p, err := plugin.Open(dir + "/" + file.Name())
 			if err != nil {
+				zap.L().Warn("Error open plugin", zap.String("name", file.Name()), zap.Error(err))
 				continue
 			}
 			v, err := p.Lookup("Plugin")
 			if err != nil {
+				zap.L().Warn("Error open plugin", zap.String("name", file.Name()), zap.Error(err))
 				continue
 			}
 			var plugin splugin.PluginInit

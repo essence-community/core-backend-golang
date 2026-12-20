@@ -49,6 +49,16 @@ build: ## Build ungate and plugin binaries
 		go build -C $$dir -buildmode=plugin -o ../../$(PLUGIN_DIR)/$$name.so .; \
 	done
 
+.PHONY: build_debug
+build_debug: ## Build ungate and plugins with debug flags for VS Code/dlv
+	@mkdir -p $(PLUGIN_DIR)
+	go build -C ungate -gcflags='all=-N -l' -o ../$(BIN_DIR)/$(APP_NAME) .
+	@set -e; for dir in plugins/*/; do \
+		name=$$(basename $$dir); \
+		echo "  >  $$name"; \
+		go build -C $$dir -buildmode=plugin -gcflags='all=-N -l' -o ../../$(PLUGIN_DIR)/$$name.so .; \
+	done
+
 .PHONY: compile
 compile: build ## Build ungate and plugin binaries
 
