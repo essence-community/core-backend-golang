@@ -5,6 +5,7 @@ import (
 	"os"
 	"share"
 	"share/utils"
+	"sort"
 	"testing"
 
 	"github.com/go-playground/assert/v2"
@@ -18,7 +19,7 @@ type TestObject struct {
 
 func TestConfig(t *testing.T) {
 	// Initialize the config
-	config := share.GetConfig()
+	config := share.NewConfig()
 
 	// Test the default values
 	var (
@@ -73,7 +74,9 @@ c:
 	val, _ = config.GetFloat("b")
 	assert.Equal(t, 0.0, val)
 	val, _ = config.GetStringArray("b")
-	assert.Equal(t, []string{"a", "b"}, val)
+	keys, _ := val.([]string)
+	sort.Strings(keys)
+	assert.Equal(t, []string{"a", "b"}, keys)
 	var obj TestObject
 	config.GetValueToAny("a", &obj)
 	assert.Equal(t, 1, obj.A)

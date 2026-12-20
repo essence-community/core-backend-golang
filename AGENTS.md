@@ -4,26 +4,25 @@
 
 ## Репозиторий
 
-Go workspace `1.24.2` (`go.work`). HTTP-сервер `ungate` (gin) грузит плагины как `.so`.
+Go workspace `1.26.10` (`go.work`). HTTP-сервер `ungate` (gin) грузит плагины как `.so` из каталога `plugin/` рядом с исполняемым файлом.
 
 | Путь | Модуль | Роль |
 | --- | --- | --- |
-| `share/` | `share` | Конфиг, сессии, ошибки, `share/db`, `share/plugin`, логгер |
-| `ungate/` | `ungate` | Точка входа, HTTP, загрузка плагинов |
-| `plugins/database_provider` | `provider/database` | Провайдер БД |
-| `plugins/essence_context` | `context/essence` | Контекст сущностей (Postgres) |
-| `plugins/probe_context` | `context/probe` | Контекст зондирования |
-| `plugins/mock_context` | `context/mock` | Мок контекста |
-| `plugins/mock_auth_provider` | `auth_provider/mock` | Мок аутентификации |
-| `plugins/prepare_query_data` | `data/prepare_query` | Подготовка данных запроса |
+| `share/` | `share` | Конфиг, сессии, ошибки, `share/db`, `share/plugin`, `share/script`, логгер |
+| `ungate/` | `ungate` | Точка входа, HTTP, загрузка плагинов, кластер, уведомления |
+| `plugins/*` | свой `go.mod` | 36 плагинов: Context, Provider, AuthProvider, Data, Event, Scheduler |
+| `scripts/` | — | Перевод конфигов Node.js в `application.yaml` |
+| `example/application.yaml` | — | Пример конфига для `make run` |
 
-Сборка: `make compile` → `bin/ungate` и `bin/plugin/<name>.so`. Плагин и `ungate` должны быть собраны одним тулчейном.
+Сборка: `make build` или `make compile` → `bin/ungate` и `bin/plugin/<папка>.so`. Нужны CGO и один тулчейн для плагина и `ungate`. Образ: `make docker-build` → `ungate:latest`, внутри `/usr/local/bin/ungate` и `/usr/local/bin/plugin`.
 
-Конфиг: встроенный YAML, затем env `UNGATE_`, затем `UNGATE_CONFIG_PATH` и флаг `-config`. Ключ уровня логов: `server.loggerLevel`.
+Конфиг: встроенный YAML, затем env `UNGATE_`, затем `UNGATE_CONFIG_PATH` и флаг `-c` / `-config`. Ключ уровня логов: `server.loggerLevel`. Старый конфиг Node.js переводят `scripts/node_config_to_application.py` и `scripts/node_config_to_application.js`.
 
 Логгер: `share.InitLogger` вызывает `zap.ReplaceGlobals`. Дальше `zap.L()` или `context.Logger` (`*zap.Logger`). Уровень `trace` — `share.TraceLevel`, на шаг ниже `debug`. Не логировать через `fmt.Print*`, стандартный `log` или `slog`.
 
-БД: `share/db` (`Connection`, `DataSource`, Postgres через pgx). Oracle заявлен в типе `DBType`, драйвер в этом дереве не подключён. Запросы не ходят в БД в обход `share/db`.
+БД: `share/db` (`Connection`, `DataSource`). Postgres через pgx, Oracle через `github.com/sijms/go-ora/v2`. Запросы не ходят в БД в обход `share/db`.
+
+JS-выражения query выполняет `share/script.Eval` на `github.com/go-quickjs/go-quickjs`: скрипт `result = (src)`. Это чистый Go, без CGO-библиотеки QuickJS.
 
 Плагин экспортирует `var Plugin` типа `plugin.PluginInit`. Типы: `ProviderPlugin`, `AuthProviderPlugin`, `ContextPlugin`, `DataPlugin`, `EventPlugin`, `SchedulerPlugin`. Заготовки: `plugin.NewNullInitProviderPlugin`, `NewNullInitAuthProviderPlugin`, `NewNullInitContextPlugin`, `NewNullInitDataPlugin`, `NewNullInitEventPlugin`, `NewNullInitSchedulerPlugin`. Новый плагин — новый модуль в `plugins/`, `replace share => ../../share`, строка в `go.work`. Папка модуля оканчивается на суффикс типа, если его ещё нет: AuthProvider — `_auth_provider`, Provider — `_provider`, Context — `_context`, Event — `_event`, Data — `_data`, Scheduler — `_scheduler`. Имя в YAML и в `var Plugin` суффикс папки не меняет.
 
@@ -33,7 +32,7 @@ Go workspace `1.24.2` (`go.work`). HTTP-сервер `ungate` (gin) грузит
 
 Ошибки наружу из плагина: `share.ProcessError` и коды из `share/error_gate`. Ошибку, которую возвращаешь наверх, здесь не логировать: обернуть и вернуть. Лог — там, где ошибка дальше не возвращается (HTTP, `main`, горутина без возврата).
 
-Проверка: `go test` в затронутом модуле. Тесты есть в `share` (`config_test.go`).
+Проверка: `go test` в затронутом модуле или `make test`. Тесты есть в `share`, `ungate` и в модулях плагинов.
 
 ## Граница правил ниже
 

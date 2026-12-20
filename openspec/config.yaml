@@ -1,9 +1,11 @@
 schema: spec-driven
 
 context: |
-  Workspace Go 1.24: модули share, ungate и plugins/* (отдельный go.mod, сборка -buildmode=plugin в bin/plugin/<name>.so). ungate и плагины собираются одним тулчейном.
-  Конфиг: share.GetConfig, YAML, env с префиксом UNGATE_, уровень логов server.loggerLevel (включая trace). Логгер один: go.uber.org/zap через share.InitLogger и zap.L(). Не добавлять slog, phuslu или второй враппер.
-  БД только через share/db (Postgres и Oracle). GORM и TypeORM в репозитории нет.
+  Workspace Go 1.26.10: модули share, ungate и plugins/* (отдельный go.mod, сборка -buildmode=plugin в bin/plugin/<папка>.so). ungate и плагины собираются одним тулчейном, плагинам нужен CGO. make build кладёт bin/ungate и bin/plugin. make docker-build собирает образ ungate:latest: /usr/local/bin/ungate и /usr/local/bin/plugin.
+  Конфиг: share.GetConfig, YAML, env с префиксом UNGATE_, UNGATE_CONFIG_PATH и флаг -c, уровень логов server.loggerLevel (включая trace). Логгер один: go.uber.org/zap через share.InitLogger и zap.L(). Не добавлять slog, phuslu или второй враппер.
+  Старые конфиги Node.js переводят scripts/node_config_to_application.py и scripts/node_config_to_application.js: одинаковые подключения БД сводятся в один datasource.
+  БД только через share/db: Postgres (pgx) и Oracle (go-ora). GORM и TypeORM в репозитории нет.
+  JS-выражения query выполняет share/script.Eval на github.com/go-quickjs/go-quickjs: result = (тело). Не возвращать CGO-сборку QuickJS.
   Новый плагин: модуль в plugins/, запись в go.work, экспорт var Plugin. Тип: Provider, AuthProvider, Context, Data, Event или Scheduler. Заготовка: plugin.NewNullInit*.
   Папка plugins/<name> оканчивается на суффикс типа, если его ещё нет: AuthProvider — _auth_provider, Provider — _provider, Context — _context, Event — _event, Data — _data, Scheduler — _scheduler. Имя плагина в YAML и в var Plugin этим суффиксом не меняется.
   Плагин, который читает свои ключи конфига, задаёт описание параметров ParamsInfo в params.go через SetParamsInfo. В описание входят только эти ключи, без префикса типа. Класс без своих ключей своё описание не задаёт.

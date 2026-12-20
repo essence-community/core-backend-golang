@@ -1,90 +1,131 @@
-include .env
+# ungate Makefile
 
-PROJECTNAME=ungate
+APP_NAME=ungate
+DOCKER_IMAGE=ungate
+GO_VERSION=1.26.10
+BIN_DIR=bin
+PLUGIN_DIR=$(BIN_DIR)/plugin
+CONFIG?=example/application.yaml
 
-# Go related variables.
-GOBASE=$(shell pwd)
-GOPATHSERVER=$(GOBASE)/ungate
-GOPATHPLUGINS=$(GOBASE)/plugins
-GOBIN=$(GOBASE)/bin
-GOPLUGIN=$(GOBASE)/bin/plugin
-GOFILES=$(shell cd ungate; ls *.go)
+ifeq (${FILE_ENV}, development)
+    FILE_ENV=.env.development
+else ifeq (${FILE_ENV}, test)
+    FILE_ENV=.env.test
+else ifeq (${FILE_ENV}, production)
+    FILE_ENV=.env.production
+else ifeq (${FILE_ENV}, local)
+    FILE_ENV=.env.local
+else
+    FILE_ENV=.env
+endif
 
-# Redirect error output to a file, so we can show it in development mode.
-STDERR=$(GOBASE)/logs/.$(PROJECTNAME)-stderr.txt
+MODULES=share ungate $(wildcard plugins/*)
 
-# PID file will keep the process id of the server
-PID=/tmp/.$(PROJECTNAME).pid
-
-# Make is verbose in Linux. Make it silent.
-MAKEFLAGS += --silent
-
-## install: Install missing dependencies. Runs `go get` internally. e.g; make install get=github.com/foo/bar
-#install: go-get
-
-## start: Start in development mode. Auto-starts when code changes.
-#start:
-#    bash -c "trap 'make stop' EXIT; $(MAKE) compile start-server watch run='make compile start-server'"
-
-## stop: Stop development mode.
-stop: stop-server
-
-start-server: stop-server
-	@echo "  >  $(PROJECTNAME) is available at $(ADDR)"
-	@-$(GOBIN)/$(PROJECTNAME) 2>&1 & echo $$! > $(PID)
-	@cat $(PID) | sed "/^/s/^/  \>  PID: /"
-
-stop-server:
-	@-touch $(PID)
-	@-kill `cat $(PID)` 2> /dev/null || true
-	@-rm $(PID)
-
-## watch: Run given command when code changes. e.g; make watch run="echo 'hey'"
-watch:
-	@GOPATH=$(GOPATH) GOBIN=$(GOBIN) yolo -i . -e vendor -e bin -c "$(run)"
-
-restart-server: stop-server start-server
-
-## compile: Compile the binary.
-compile:
-	@-mkdir -p $(GOBASE)/logs
-	@-touch $(STDERR)
-	@-rm $(STDERR)
-	@-$(MAKE) -s go-compile 2> $(STDERR)
-	@cat $(STDERR) | sed -e '1s/.*/\nError:\n/'  | sed 's/make\[.*/ /' | sed "/^/s/^/     /" 1>&2
-
-## exec: Run given command, wrapped with custom GOPATH. e.g; make exec run="go test ./..."
-exec:
-	@GOPATH=$(GOPATH) GOBIN=$(GOBIN) $(run)
-
-## clean: Clean build files. Runs `go clean` internally.
-clean:
-	@(MAKEFILE) go-clean
-
-go-compile: go-clean go-get go-build
-
-go-build:
-	@echo "  >  Building binary..."
-	@cd $(GOPATHSERVER); GOBIN=$(GOBIN) go generate
-	@cd $(GOPATHSERVER); GOBIN=$(GOBIN) go build -gcflags="all=-N -l" -o $(GOBIN)/$(PROJECTNAME) $(GOFILES)
-	@for path in $(shell ls $(GOPATHPLUGINS)) ; do \
-        cd $(GOPATHPLUGINS)/$$path; GOBIN=$(GOPLUGIN) go build -buildmode=plugin -gcflags="all=-N -l" -o $(GOPLUGIN)/$$path.so $(ls *.go); \
-    done
-
-go-get:
-	@echo "  >  Checking if there is any missing dependencies..."
-	@cd $(GOPATHSERVER); GOBIN=$(GOBIN) go get
-
-go-clean:
-	@echo "  >  Cleaning build cache"
-	@rm -rf $(GOBIN); rm -rf $(GOBASE)/vendor; rm -rf $(GOBASE)/pkg
-	@cd $(GOPATHSERVER); GOBIN=$(GOBIN) go clean
+.DEFAULT_GOAL := help
 
 .PHONY: help
-all: help
-help: Makefile
-	@echo
-	@echo " Choose a command run in "$(PROJECTNAME)":"
-	@echo
-	@sed -n 's/^##//p' $< | column -t -s ':' |  sed -e 's/^/ /'
-	@echo
+help: ## Show this help message
+	@echo "Available commands:"
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
+
+.PHONY: install
+install: ## Install Go dependencies
+	@for dir in $(MODULES); do \
+		echo "  >  $$dir"; \
+		go mod download -C $$dir; \
+	done
+
+.PHONY: run
+run: build ## Run the application locally
+	$(BIN_DIR)/$(APP_NAME) -c $(CONFIG)
+
+.PHONY: build
+build: ## Build ungate and plugin binaries
+	@mkdir -p $(PLUGIN_DIR)
+	go build -C ungate -o ../$(BIN_DIR)/$(APP_NAME) .
+	@set -e; for dir in plugins/*/; do \
+		name=$$(basename $$dir); \
+		echo "  >  $$name"; \
+		go build -C $$dir -buildmode=plugin -o ../../$(PLUGIN_DIR)/$$name.so .; \
+	done
+
+.PHONY: compile
+compile: build ## Build ungate and plugin binaries
+
+.PHONY: clean
+clean: ## Clean build artifacts
+	rm -rf $(BIN_DIR) coverage.out coverage.html
+
+.PHONY: test
+test: ## Run tests
+	@for dir in $(MODULES); do \
+		echo "  >  $$dir"; \
+		go test -C $$dir ./...; \
+	done
+
+.PHONY: test-coverage
+test-coverage: ## Run tests with coverage
+	@for dir in $(MODULES); do \
+		echo "  >  $$dir"; \
+		go test -C $$dir -cover ./...; \
+	done
+
+.PHONY: test-coverage-html
+test-coverage-html: ## Run tests with HTML coverage report
+	@mkdir -p $(BIN_DIR)
+	go test -C share -coverprofile=../coverage.out ./...
+	go tool cover -html=coverage.out -o coverage.html
+	@echo "Coverage report generated: coverage.html"
+
+.PHONY: fmt
+fmt: ## Format Go code
+	@for dir in $(MODULES); do \
+		go fmt -C $$dir ./...; \
+	done
+
+.PHONY: lint
+lint: ## Run golangci-lint
+	@which golangci-lint > /dev/null || curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $$(go env GOPATH)/bin
+	@for dir in $(MODULES); do \
+		echo "  >  $$dir"; \
+		(cd $$dir && golangci-lint run); \
+	done
+
+.PHONY: vet
+vet: ## Run go vet
+	@for dir in $(MODULES); do \
+		echo "  >  $$dir"; \
+		go vet -C $$dir ./...; \
+	done
+
+.PHONY: docker-build
+docker-build: ## Build Docker image
+	docker build -t $(DOCKER_IMAGE) .
+
+.PHONY: docker-run
+docker-run: docker-build ## Run Docker container
+	docker run --rm -p 8080:8080 --env-file $(FILE_ENV) $(DOCKER_IMAGE)
+
+.PHONY: docker-clean
+docker-clean: ## Remove Docker image
+	docker rmi $(DOCKER_IMAGE) || true
+
+.PHONY: prod-build
+prod-build: ## Build production Docker image
+	docker build -t $(DOCKER_IMAGE):latest -t $(DOCKER_IMAGE):$$(git rev-parse --short HEAD) .
+
+.PHONY: pre-commit
+pre-commit: fmt vet lint test ## Run pre-commit checks
+	@echo "Pre-commit checks passed!"
+
+.PHONY: check-env
+check-env: ## Check if .env file exists
+	@if [ ! -f $(FILE_ENV) ]; then \
+		echo "$(FILE_ENV) file not found"; \
+		exit 1; \
+	else \
+		echo "$(FILE_ENV) file found"; \
+	fi
+
+.PHONY: full-check
+full-check: fmt vet lint test docker-build ## Run all checks before commit

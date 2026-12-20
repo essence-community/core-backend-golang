@@ -1,0 +1,11 @@
+.git
+.gitignore
+bin
+logs
+pkg
+vendor
+openspec
+**/*_test.go
+.env
+.env.*
+*.md

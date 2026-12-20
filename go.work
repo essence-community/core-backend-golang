@@ -1,14 +1,14 @@
-go 1.24.2
+go 1.26.10
 
 use (
-	./plugins/admin_gate_provider
 	./plugins/ad_auth_auth_provider
-	./plugins/auth_crm_ws_auth_provider
+	./plugins/admin_gate_provider
 	./plugins/assets_storage_data
+	./plugins/auth_crm_ws_auth_provider
 	./plugins/check_essence_update_event
 	./plugins/core_auth_pg_auth_provider
-	./plugins/core_notification_event
 	./plugins/core_localization_event
+	./plugins/core_notification_event
 	./plugins/core_semaphore_event
 	./plugins/database_provider
 	./plugins/encoder_data
@@ -18,18 +18,18 @@ use (
 	./plugins/grid_to_excel_data
 	./plugins/grpc_transform_proxy_provider
 	./plugins/integration_context
-	./plugins/keycloak_auth_auth_provider
 	./plugins/json_row_column_extractor_data
+	./plugins/keycloak_auth_auth_provider
 	./plugins/mock_auth_provider
 	./plugins/mock_context
 	./plugins/module_storage_data
 	./plugins/opa_render_data
 	./plugins/patcher_data
 	./plugins/pko_auth_auth_provider
-	./plugins/prepare_query_data
-	./plugins/proxy_transparent_provider
 	./plugins/pq_default_pagination_data
+	./plugins/prepare_query_data
 	./plugins/probe_context
+	./plugins/proxy_transparent_provider
 	./plugins/redis_provider
 	./plugins/reload_provider_scheduler
 	./plugins/rest_essence_proxy_provider
