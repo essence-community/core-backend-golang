@@ -231,21 +231,21 @@ func (m *memStore) CreateSession(id string, provider string, duration time.Durat
 	s.Expire = time.Now().Add(duration)
 	return &s, true
 }
-func (m *memStore) LoadSession(uuid.UUID) (*share.Session, bool)         { return nil, false }
-func (m *memStore) SaveSession(*share.Session) bool                      { return true }
-func (m *memStore) DeleteSession(uuid.UUID) bool                         { return true }
-func (m *memStore) IsExpire(uuid.UUID) bool                              { return false }
-func (m *memStore) IsExpires([]uuid.UUID) uuid.UUIDs                     { return nil }
+func (m *memStore) LoadSession(uuid.UUID) (*share.Session, bool) { return nil, false }
+func (m *memStore) SaveSession(*share.Session) bool              { return true }
+func (m *memStore) DeleteSession(uuid.UUID) bool                 { return true }
+func (m *memStore) IsExpire(uuid.UUID) bool                      { return false }
+func (m *memStore) IsExpires([]uuid.UUID) uuid.UUIDs             { return nil }
 func (m *memStore) SaveUser(_ string, _ string, _ string, data map[string]any) bool {
 	m.users = append(m.users, data)
 	return true
 }
-func (m *memStore) DeleteUser(string, string) bool                       { return true }
-func (m *memStore) LoadUser(string, string) (map[string]any, bool)       { return nil, false }
-func (m *memStore) LoadUsers(string) ([]map[string]any, bool)            { return nil, false }
-func (m *memStore) SaveCache(string, map[string]any) bool                { return true }
-func (m *memStore) DeleteCache(string) bool                              { return true }
-func (m *memStore) LoadCache(string) (map[string]any, bool)              { return nil, false }
+func (m *memStore) DeleteUser(string, string) bool                 { return true }
+func (m *memStore) LoadUser(string, string) (map[string]any, bool) { return nil, false }
+func (m *memStore) LoadUsers(string) ([]map[string]any, bool)      { return nil, false }
+func (m *memStore) SaveCache(string, map[string]any) bool          { return true }
+func (m *memStore) DeleteCache(string) bool                        { return true }
+func (m *memStore) LoadCache(string) (map[string]any, bool)        { return nil, false }
 
 type fakeDS struct {
 	row    map[string]any
@@ -259,6 +259,7 @@ type fakeDS struct {
 
 func (f *fakeDS) GetType() db.DBType                    { return f.typ }
 func (f *fakeDS) GetParam() *share.Config               { return nil }
+func (f *fakeDS) GetSchema() *string                    { return nil }
 func (f *fakeDS) GetConnection() (db.Connection, error) { return nil, errLookup("no conn") }
 func (f *fakeDS) Ping() bool                            { return false }
 func (f *fakeDS) HandleResultWithQuery(context.Context, db.Query, db.OptionHandler) (*db.ResultConnection, error) {

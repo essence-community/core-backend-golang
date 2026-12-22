@@ -18,11 +18,13 @@ type Oracle struct {
 	name         string
 	param        *share.Config
 	queryTimeout time.Duration
+	schema       *string
 }
 
 type OracleConnection struct {
 	conn         *sql.Conn
 	tx           *sql.Tx
+	schema       *string
 	dbType       DBType
 	name         string
 	queryTimeout time.Duration
@@ -30,6 +32,7 @@ type OracleConnection struct {
 
 type oracleSettings struct {
 	dsn          string
+	schema       *string
 	poolMax      int
 	poolMin      int
 	queryTimeout time.Duration
@@ -60,6 +63,11 @@ func oracleSettingsFrom(param *share.Config) (oracleSettings, error) {
 	if n, ok := param.GetInt("queryTimeout"); ok && n > 0 {
 		s.queryTimeout = time.Duration(n) * time.Second
 	}
+	schema, err := schemaPtr(param)
+	if err != nil {
+		return oracleSettings{}, err
+	}
+	s.schema = schema
 	return s, nil
 }
 
@@ -92,14 +100,23 @@ func NewOracle(name string, param *share.Config) (DataSource, error) {
 		sqldb.Close()
 		return nil, err
 	}
+	if cfg.schema != nil {
+		if err = applyOracleSchema(context.Background(), sqldb, *cfg.schema); err != nil {
+			sqldb.Close()
+			return nil, err
+		}
+	}
 	return &Oracle{
 		db:           sqldb,
 		dbType:       OracleType,
 		name:         name,
 		param:        param,
 		queryTimeout: cfg.queryTimeout,
+		schema:       cfg.schema,
 	}, nil
 }
+
+func (o *Oracle) GetSchema() *string { return o.schema }
 
 func (o *Oracle) GetType() DBType { return o.dbType }
 
@@ -116,22 +133,29 @@ func (o *Oracle) GetConnection() (Connection, error) {
 	if err != nil {
 		return nil, err
 	}
+	if o.schema != nil {
+		if err = applyOracleSchema(context.Background(), conn, *o.schema); err != nil {
+			conn.Close()
+			return nil, err
+		}
+	}
 	return &OracleConnection{
 		conn:         conn,
 		dbType:       o.dbType,
+		schema:       o.schema,
 		name:         o.name,
 		queryTimeout: o.queryTimeout,
 	}, nil
 }
 
 func (o *Oracle) HandleResultWithQuery(ctx context.Context, query Query, option OptionHandler) (*ResultConnection, error) {
-	return streamQuery(ctx, o.db, query, o.queryTimeout)
+	return streamQuery(ctx, o.db, query, o.queryTimeout, o.schema)
 }
 
 func (o *Oracle) HandleArrayWithQuery(ctx context.Context, query Query, option OptionHandler) ([]map[string]any, error) {
 	ctx, cancel := withQueryTimeout(ctx, o.queryTimeout)
 	defer cancel()
-	return queryArray(ctx, o.db, query)
+	return queryArray(ctx, o.db, query, o.schema)
 }
 
 func (o *Oracle) HandleSingleWithQuery(ctx context.Context, query Query, option OptionHandler) (map[string]any, bool, error) {
@@ -141,6 +165,8 @@ func (o *Oracle) HandleSingleWithQuery(ctx context.Context, query Query, option 
 	}
 	return arr[0], true, nil
 }
+
+func (c *OracleConnection) GetSchema() *string { return c.schema }
 
 func (c *OracleConnection) GetType() DBType { return c.dbType }
 
@@ -189,13 +215,13 @@ func (c *OracleConnection) queryer() queryer {
 }
 
 func (c *OracleConnection) HandleResultWithQuery(ctx context.Context, query Query, option OptionHandler) (*ResultConnection, error) {
-	return streamQuery(ctx, c.queryer(), query, c.queryTimeout)
+	return streamQuery(ctx, c.queryer(), query, c.queryTimeout, c.schema)
 }
 
 func (c *OracleConnection) HandleArrayWithQuery(ctx context.Context, query Query, option OptionHandler) ([]map[string]any, error) {
 	ctx, cancel := withQueryTimeout(ctx, c.queryTimeout)
 	defer cancel()
-	return queryArray(ctx, c.queryer(), query)
+	return queryArray(ctx, c.queryer(), query, c.schema)
 }
 
 func (c *OracleConnection) HandleSingleWithQuery(ctx context.Context, query Query, option OptionHandler) (map[string]any, bool, error) {
@@ -206,10 +232,10 @@ func (c *OracleConnection) HandleSingleWithQuery(ctx context.Context, query Quer
 	return arr[0], true, nil
 }
 
-func streamQuery(ctx context.Context, q queryer, query Query, timeout time.Duration) (*ResultConnection, error) {
+func streamQuery(ctx context.Context, q queryer, query Query, timeout time.Duration, schema *string) (*ResultConnection, error) {
 	res := NewResultConnection()
 	ctx, cancel := withQueryTimeout(ctx, timeout)
-	rows, err := queryRows(ctx, q, query)
+	rows, err := queryRows(ctx, q, query, schema)
 	if err != nil {
 		cancel()
 		close(res.Result)
@@ -228,8 +254,8 @@ func streamQuery(ctx context.Context, q queryer, query Query, timeout time.Durat
 	return res, nil
 }
 
-func queryArray(ctx context.Context, q queryer, query Query) ([]map[string]any, error) {
-	rows, err := queryRows(ctx, q, query)
+func queryArray(ctx context.Context, q queryer, query Query, schema *string) ([]map[string]any, error) {
+	rows, err := queryRows(ctx, q, query, schema)
 	if err != nil {
 		return nil, err
 	}
@@ -245,9 +271,39 @@ func queryArray(ctx context.Context, q queryer, query Query) ([]map[string]any, 
 	return res, rows.Err()
 }
 
-func queryRows(ctx context.Context, q queryer, query Query) (*sql.Rows, error) {
+func queryRows(ctx context.Context, q queryer, query Query, schema *string) (*sql.Rows, error) {
+	if schema != nil {
+		if err := applyOracleSchema(ctx, q, *schema); err != nil {
+			return nil, err
+		}
+	}
 	body, args := bindParams(query, ":")
 	return q.QueryContext(ctx, body, args...)
+}
+
+// oracleSchemaDB умеет сменить CURRENT_SCHEMA и прочитать её обратно.
+type oracleSchemaDB interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+// applyOracleSchema ставит CURRENT_SCHEMA и проверяет, что сессия в этой схеме.
+func applyOracleSchema(ctx context.Context, db any, schema string) error {
+	conn, ok := db.(oracleSchemaDB)
+	if !ok {
+		return fmt.Errorf("invalid schema")
+	}
+	if _, err := conn.ExecContext(ctx, "ALTER SESSION SET CURRENT_SCHEMA = "+schema); err != nil {
+		return err
+	}
+	var current string
+	if err := conn.QueryRowContext(ctx, "SELECT SYS_CONTEXT('USERENV','CURRENT_SCHEMA') FROM DUAL").Scan(&current); err != nil {
+		return err
+	}
+	if !strings.EqualFold(current, schema) {
+		return fmt.Errorf("specified schema does not exists")
+	}
+	return nil
 }
 
 func scanOracleRow(rows *sql.Rows) (map[string]any, error) {

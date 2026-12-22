@@ -1,0 +1,36 @@
+#!/bin/sh
+# Git pre-commit: по staged-файлам находит родительский Go-модуль и собирает его.
+set -e
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+modules=$(git diff --cached --name-only --diff-filter=ACMRD | while IFS= read -r file; do
+	[ -n "$file" ] || continue
+	dir=$(dirname "$file")
+	while [ "$dir" != "." ] && [ "$dir" != "/" ]; do
+		if [ -f "$dir/go.mod" ]; then
+			echo "$dir"
+			break
+		fi
+		dir=$(dirname "$dir")
+	done
+done | sort -u)
+
+[ -n "$modules" ] || exit 0
+
+mkdir -p bin/plugin
+for mod in $modules; do
+	echo "  >  $mod"
+	case "$mod" in
+	ungate)
+		go build -C ungate -o ../bin/ungate .
+		;;
+	plugins/*)
+		name=$(basename "$mod")
+		go build -C "$mod" -buildmode=plugin -o "../../bin/plugin/$name.so" .
+		;;
+	*)
+		go build -C "$mod" ./...
+		;;
+	esac
+done

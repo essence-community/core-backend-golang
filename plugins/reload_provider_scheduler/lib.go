@@ -26,9 +26,13 @@ func NewSchedulerPlugin(name string, param *share.Config) (plugin.SchedulerPlugi
 
 func (p *SchedulerPlugin) Name() string { return p.name }
 
-func (p *SchedulerPlugin) Init(reload bool) error { return nil }
+func (p *SchedulerPlugin) Init(reload bool) error {
+	plugin.DebugInit(p.Name(), reload)
+	return nil
+}
 
 func (p *SchedulerPlugin) Execute() {
+	plugin.DebugPlugin(p.Name(), "Execute")
 	_ = share.DropProvider(p.context, p.provider)
 }
 

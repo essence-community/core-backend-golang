@@ -23,6 +23,7 @@ func (fakeDS) GetType() db.DBType { return db.PostgresType }
 func (fakeDS) GetParam() *share.Config {
 	return nil
 }
+func (fakeDS) GetSchema() *string                    { return nil }
 func (fakeDS) GetConnection() (db.Connection, error) { return nil, fmt.Errorf("no") }
 func (fakeDS) Ping() bool                            { return false }
 func (fakeDS) HandleResultWithQuery(context.Context, db.Query, db.OptionHandler) (*db.ResultConnection, error) {

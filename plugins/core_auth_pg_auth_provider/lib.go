@@ -75,6 +75,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 }
 
 func (p *ProviderPlugin) Init(reload bool) error {
+	plugin.DebugInit(p.Name(), reload)
 	dsName, ok := p.param.GetString("db.dataSource")
 	if !ok || dsName == "" {
 		return fmt.Errorf("Not found db.dataSource provider %s", p.name)
@@ -92,6 +93,7 @@ func (p *ProviderPlugin) oracle() bool {
 }
 
 func (p *ProviderPlugin) InitSessionStore(store plugin.SessionStore) error {
+	plugin.DebugPlugin(p.Name(), "InitSessionStore")
 	if !p.oracle() {
 		return nil
 	}
@@ -120,6 +122,7 @@ func (p *ProviderPlugin) InitSessionStore(store plugin.SessionStore) error {
 }
 
 func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
+	plugin.DebugRequest(ctx, p.Name(), "InitContext")
 	if !p.oracle() {
 		return nil
 	}
@@ -133,6 +136,7 @@ func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
 }
 
 func (p *ProviderPlugin) ProcessAuth(context *plugin.Context) (*share.Session, share.ProcessError) {
+	plugin.DebugRequest(context, p.Name(), "ProcessAuth")
 	row, ok, err := p.oneRow(context, context.Query)
 	if err != nil || !ok {
 		return nil, error_gate.AUTH_UNAUTHORIZED
@@ -141,6 +145,7 @@ func (p *ProviderPlugin) ProcessAuth(context *plugin.Context) (*share.Session, s
 }
 
 func (p *ProviderPlugin) AfterSessionInit(context *plugin.Context) error {
+	plugin.DebugRequest(context, p.Name(), "AfterSessionInit")
 	if context.Session != nil || p.oracle() {
 		return nil
 	}

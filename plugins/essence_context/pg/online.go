@@ -234,16 +234,19 @@ func (c *ContextOnlinePlugin) Destroy() error {
 
 // HandleResult implements plugin.ContextPlugin.
 func (c *ContextOnlinePlugin) HandleResult(res *share.Result) (*share.Result, share.ProcessError) {
+	plugin.DebugPlugin(c.Name(), "HandleResult")
 	return nil, nil
 }
 
 // Init implements plugin.ContextPlugin.
 func (c *ContextOnlinePlugin) Init(reload bool) error {
+	plugin.DebugInit(c.Name(), reload)
 	return nil
 }
 
 // InitContext implements plugin.ContextPlugin.
 func (c *ContextOnlinePlugin) InitContext(context *plugin.Context) (res *share.Result, err share.ProcessError) {
+	plugin.DebugRequest(context, c.Name(), "InitContext")
 	if context.QueryName == "" {
 		return nil, error_gate.NOTFOUND_QUERY
 	}

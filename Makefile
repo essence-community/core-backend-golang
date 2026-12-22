@@ -34,6 +34,13 @@ install: ## Install Go dependencies
 		echo "  >  $$dir"; \
 		go mod download -C $$dir; \
 	done
+	@if git rev-parse --git-dir >/dev/null 2>&1; then \
+		hooks=$$(git rev-parse --git-path hooks); \
+		mkdir -p "$$hooks"; \
+		chmod +x scripts/pre-commit; \
+		ln -sfn "$(CURDIR)/scripts/pre-commit" "$$hooks/pre-commit"; \
+		echo "  >  pre-commit -> $$hooks/pre-commit"; \
+	fi
 
 .PHONY: run
 run: build ## Run the application locally

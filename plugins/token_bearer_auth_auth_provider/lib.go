@@ -54,7 +54,8 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 	}, nil
 }
 
-func (p *ProviderPlugin) Init(bool) error {
+func (p *ProviderPlugin) Init(reload bool) error {
+	plugin.DebugInit(p.Name(), reload)
 	if p.realm == "" || p.redirect == "" {
 		return fmt.Errorf("realmUrl and redirectUrl are required")
 	}
@@ -62,6 +63,7 @@ func (p *ProviderPlugin) Init(bool) error {
 }
 
 func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
+	plugin.DebugRequest(ctx, p.Name(), "InitContext")
 	if ctx.Action != plugin.AuthAction && ctx.Session == nil && ctx.Query.IsNeedSession() {
 		return error_gate.REQUIRED_AUTH
 	}
@@ -72,6 +74,7 @@ func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
 }
 
 func (p *ProviderPlugin) ProcessAuth(ctx *plugin.Context) (*share.Session, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessAuth")
 	in := ctx.Query.GetInput()
 	login, _ := (*in)["cv_login"].(string)
 	pass, _ := (*in)["cv_password"].(string)
@@ -94,6 +97,7 @@ func (p *ProviderPlugin) ProcessAuth(ctx *plugin.Context) (*share.Session, share
 }
 
 func (p *ProviderPlugin) AfterSessionInit(ctx *plugin.Context) error {
+	plugin.DebugRequest(ctx, p.Name(), "AfterSessionInit")
 	if ctx.Action == plugin.AuthAction {
 		return nil
 	}

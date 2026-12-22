@@ -208,6 +208,7 @@ func (c *ContextCachePlugin) Destroy() error {
 }
 
 func (c *ContextCachePlugin) HandleResult(res *share.Result) (*share.Result, share.ProcessError) {
+	plugin.DebugPlugin(c.Name(), "HandleResult")
 	if res == nil || res.Code != share.Success || res.Metadata == nil {
 		return nil, nil
 	}
@@ -229,6 +230,7 @@ func (c *ContextCachePlugin) HandleResult(res *share.Result) (*share.Result, sha
 }
 
 func (c *ContextCachePlugin) Init(reload bool) error {
+	plugin.DebugInit(c.Name(), reload)
 	next, err := c.loadSnap(context.Background())
 	if err != nil {
 		return err
@@ -400,6 +402,7 @@ func (c *ContextCachePlugin) findPageAll(context *plugin.Context) (res *share.Re
 }
 
 func (c *ContextCachePlugin) InitContext(context *plugin.Context) (res *share.Result, err share.ProcessError) {
+	plugin.DebugRequest(context, c.Name(), "InitContext")
 	if context.QueryName == "" {
 		return nil, error_gate.NOTFOUND_QUERY
 	}

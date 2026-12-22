@@ -20,6 +20,7 @@ type ContextPlugin struct {
 
 // InitContext implements plugin.ContextPlugin.
 func (c *ContextPlugin) InitContext(context *plugin.Context) (res *share.Result, err share.ProcessError) {
+	plugin.DebugRequest(context, c.Name(), "InitContext")
 	textproto.MIMEHeader(context.ResponseHeaders).Set(share.HEADER_NAME_CONTENT_TYPE, "text/plain")
 	resultString := ""
 	if path, ok := context.Params["path"]; ok {

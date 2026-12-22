@@ -5,10 +5,39 @@ package db
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"share"
 	"strings"
 	"sync"
 )
+
+// schemaIdent — допустимое имя схемы: буква или _, дальше буквы, цифры, _, $ и #.
+var schemaIdent = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_$#]*$`)
+
+// schemaFrom читает schema из конфига и проверяет, что это идентификатор БД.
+func schemaFrom(param *share.Config) (string, error) {
+	val, ok := param.GetString("schema")
+	if !ok {
+		return "", nil
+	}
+	val = strings.TrimSpace(val)
+	if val == "" {
+		return "", nil
+	}
+	if !schemaIdent.MatchString(val) {
+		return "", fmt.Errorf("invalid schema")
+	}
+	return val, nil
+}
+
+// schemaPtr возвращает проверенную schema или nil, если ключ пустой.
+func schemaPtr(param *share.Config) (*string, error) {
+	val, err := schemaFrom(param)
+	if err != nil || val == "" {
+		return nil, err
+	}
+	return &val, nil
+}
 
 // DBType определяет тип базы данных
 type DBType int
@@ -78,7 +107,8 @@ func NewOptionHandler() OptionHandler {
 // Connection представляет соединение с базой данных
 // Определяет интерфейс для работы с транзакциями и запросами
 type Connection interface {
-	GetType() DBType                                                                           // Возвращает тип базы данных
+	GetType() DBType
+	GetSchema() *string                                                                        // Возвращает тип базы данных
 	StartTx() error                                                                            // Начинает транзакцию
 	HandleResultWithQuery(context.Context, Query, OptionHandler) (*ResultConnection, error)    // Выполняет запрос с потоковым результатом
 	HandleSingleWithQuery(context.Context, Query, OptionHandler) (map[string]any, bool, error) // Выполняет запрос и возвращает одну запись
@@ -92,8 +122,9 @@ type Connection interface {
 // DataSource представляет источник данных (база данных)
 // Определяет интерфейс для получения соединений и выполнения запросов
 type DataSource interface {
-	GetType() DBType                                                                           // Возвращает тип базы данных
-	GetParam() *share.Config                                                                   // Возвращает конфигурацию источника данных
+	GetType() DBType // Возвращает тип базы данных
+	GetParam() *share.Config
+	GetSchema() *string                                                                        // Возвращает конфигурацию источника данных
 	GetConnection() (Connection, error)                                                        // Получает соединение с базой данных
 	Ping() bool                                                                                // Проверяет доступность базы данных
 	HandleResultWithQuery(context.Context, Query, OptionHandler) (*ResultConnection, error)    // Выполняет запрос с потоковым результатом

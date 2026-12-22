@@ -25,6 +25,7 @@ func (f fakeDS) GetType() db.DBType { return f.kind }
 func (f fakeDS) GetParam() *share.Config {
 	return nil
 }
+func (f fakeDS) GetSchema() *string                    { return nil }
 func (f fakeDS) GetConnection() (db.Connection, error) { return nil, fmt.Errorf("no") }
 func (f fakeDS) Ping() bool                            { return false }
 func (f fakeDS) HandleResultWithQuery(context.Context, db.Query, db.OptionHandler) (*db.ResultConnection, error) {

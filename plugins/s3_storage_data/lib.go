@@ -67,6 +67,7 @@ func (d *DataPlugin) client() (objectStore, error) {
 }
 
 func (d *DataPlugin) BeforeQueryExecutePerform(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, d.Name(), "BeforeQueryExecutePerform")
 	raw := jsonText(ctx)
 	doc := parseJSON(raw)
 	if ctx.Action == plugin.UploadAction {
@@ -190,6 +191,7 @@ func (d *DataPlugin) BeforeQueryExecutePerform(ctx *plugin.Context) (*share.Resu
 }
 
 func (d *DataPlugin) AfterQueryExecutePerform(ctx *plugin.Context, result *share.Result) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, d.Name(), "AfterQueryExecutePerform")
 	key, _ := ctx.Params["_s3_key"].(string)
 	if key == "" || result == nil || result.Result == nil || result.Code == share.Break {
 		return nil, nil

@@ -73,6 +73,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 }
 
 func (p *ProviderPlugin) InitSessionStore(store plugin.SessionStore) error {
+	plugin.DebugPlugin(p.Name(), "InitSessionStore")
 	users, err := p.call(p.usersQ, nil)
 	if err != nil {
 		return err
@@ -111,6 +112,7 @@ func (p *ProviderPlugin) InitSessionStore(store plugin.SessionStore) error {
 }
 
 func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
+	plugin.DebugRequest(ctx, p.Name(), "InitContext")
 	if ctx.Action == plugin.AuthAction || p.known(ctx.QueryName) {
 		return nil
 	}
@@ -118,6 +120,7 @@ func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
 }
 
 func (p *ProviderPlugin) ProcessAuth(ctx *plugin.Context) (*share.Session, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessAuth")
 	in := ctx.Query.GetInput()
 	rows, err := p.call(p.authQ, map[string]any{
 		"cv_login": (*in)["cv_login"], "cv_password": (*in)["cv_password"],
@@ -139,6 +142,7 @@ func (p *ProviderPlugin) ProcessAuth(ctx *plugin.Context) (*share.Session, share
 }
 
 func (p *ProviderPlugin) ProcessSingle(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessSingle")
 	switch strings.ToLower(ctx.QueryName) {
 	case strings.ToLower(p.crmName):
 		return p.crm(ctx)
@@ -152,6 +156,7 @@ func (p *ProviderPlugin) ProcessSingle(ctx *plugin.Context) (*share.Result, shar
 }
 
 func (p *ProviderPlugin) ProcessStream(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessStream")
 	return p.ProcessSingle(ctx)
 }
 

@@ -120,10 +120,12 @@ func (c *contextPlugin) Name() string { return c.name }
 func (c *contextPlugin) Destroy() error { return nil }
 
 func (c *contextPlugin) HandleResult(res *share.Result) (*share.Result, share.ProcessError) {
+	plugin.DebugPlugin(c.Name(), "HandleResult")
 	return nil, nil
 }
 
 func (c *contextPlugin) Init(reload bool) error {
+	plugin.DebugInit(c.Name(), reload)
 	if c.noCache {
 		return nil
 	}
@@ -149,6 +151,7 @@ func (c *contextPlugin) Init(reload bool) error {
 }
 
 func (c *contextPlugin) InitContext(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, c.Name(), "InitContext")
 	key := strings.ToLower(ctx.QueryName)
 	var row map[string]any
 	fromSnap := false

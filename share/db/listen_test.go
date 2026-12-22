@@ -15,6 +15,7 @@ func (s stubDS) GetType() DBType { return s.kind }
 func (s stubDS) GetParam() *share.Config {
 	return nil
 }
+func (s stubDS) GetSchema() *string                 { return nil }
 func (s stubDS) GetConnection() (Connection, error) { return nil, fmt.Errorf("no conn") }
 func (s stubDS) Ping() bool                         { return false }
 func (s stubDS) HandleResultWithQuery(context.Context, Query, OptionHandler) (*ResultConnection, error) {

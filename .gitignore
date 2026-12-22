@@ -8,3 +8,4 @@ DATE_BUILD
 .cursor
 .claude
 .agents
+application.local.yaml

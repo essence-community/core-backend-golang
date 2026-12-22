@@ -37,6 +37,7 @@ func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 }
 
 func (d *DataPlugin) AfterQueryExecutePerform(ctx *plugin.Context, result *share.Result) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, d.Name(), "AfterQueryExecutePerform")
 	if result == nil || result.Result == nil || (result.Code != share.Success && result.Code != share.Error) {
 		return nil, nil
 	}

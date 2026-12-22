@@ -22,6 +22,7 @@ func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 }
 
 func (d *DataPlugin) AfterQueryExecutePerform(ctx *plugin.Context, result *share.Result) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, d.Name(), "AfterQueryExecutePerform")
 	raw, _ := ctx.Params["jsonbc"].(string)
 	if raw == "" {
 		return nil, nil

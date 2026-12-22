@@ -146,6 +146,7 @@ func NewNullContextPlugin(name string, param *share.Config) ContextPlugin {
 // Context представляет контекст обработки HTTP запроса
 // Содержит всю информацию о запросе, сессии, параметрах и настройках
 type Context struct {
+	Ctx              context.Context   `json:"-"`                 // Go контекст (не сериализуется)
 	RequestID        uuid.UUID         `json:"request_id"`        // Уникальный идентификатор запроса
 	Params           map[string]any    `json:"params"`            // Параметры запроса
 	RequestHeaders   http.Header       `json:"headers"`           // Заголовки HTTP запроса
@@ -165,7 +166,6 @@ type Context struct {
 	Query            db.Query          `json:"-"`                 // SQL запрос (не сериализуется)
 	Session          *share.Session    `json:"-"`                 // Сессия пользователя (не сериализуется)
 	SessionStore     SessionStore      `json:"-"`                 // Хранилище сессий (не сериализуется)
-	Ctx              context.Context   `json:"-"`                 // Go контекст (не сериализуется)
 	TimeZone         *time.Location    `json:"-"`                 // Временная зона (не сериализуется)
 	DateFormat       string            `json:"-"`                 // Формат даты (не сериализуется)
 	Logger           *zap.Logger       `json:"-"`                 // Логгер (не сериализуется)

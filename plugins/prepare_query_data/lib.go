@@ -128,6 +128,7 @@ func isNotExist(param *utils.ValueMap, keys []string, key string) bool {
 
 // AfterInitQueryPerform implements plugin.DataPlugin.
 func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.ProcessError {
+	plugin.DebugRequest(context, d.Name(), "AfterInitQueryPerform")
 	logger := context.Logger.With(zap.String("data_plugin", d.name))
 	param := utils.NewValueMapDisabledFormattedWithAnyData(context.Params)
 	json, ok := param.GetValueMap(share.JSON_PARAM)

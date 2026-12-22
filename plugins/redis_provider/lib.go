@@ -43,7 +43,8 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin,
 	return p, nil
 }
 
-func (p *ProviderPlugin) Init(bool) error {
+func (p *ProviderPlugin) Init(reload bool) error {
+	plugin.DebugInit(p.Name(), reload)
 	if p.url == "" {
 		return nil
 	}
@@ -65,10 +66,12 @@ func (p *ProviderPlugin) Init(bool) error {
 }
 
 func (p *ProviderPlugin) ProcessSingle(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessSingle")
 	return p.run(ctx)
 }
 
 func (p *ProviderPlugin) ProcessStream(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessStream")
 	return p.run(ctx)
 }
 

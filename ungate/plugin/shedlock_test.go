@@ -102,6 +102,7 @@ type fakeConn struct {
 }
 
 func (f *fakeConn) GetType() db.DBType { return db.PostgresType }
+func (f *fakeConn) GetSchema() *string { return nil }
 func (f *fakeConn) StartTx() error     { return nil }
 func (f *fakeConn) HandleResultWithQuery(context.Context, db.Query, db.OptionHandler) (*db.ResultConnection, error) {
 	return nil, nil
@@ -131,6 +132,7 @@ type fakeSource struct{ conn db.Connection }
 
 func (f fakeSource) GetType() db.DBType      { return db.PostgresType }
 func (f fakeSource) GetParam() *share.Config { return nil }
+func (f fakeSource) GetSchema() *string      { return nil }
 func (f fakeSource) GetConnection() (db.Connection, error) {
 	return f.conn, nil
 }

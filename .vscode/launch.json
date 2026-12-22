@@ -16,7 +16,7 @@
             },
             "args": [
                 "-c",
-                "${workspaceFolder}/example/application.yaml"
+                "${workspaceFolder}/example/application.yaml;${workspaceFolder}/example/application.local.yaml"
             ],
             "buildFlags": [
                 

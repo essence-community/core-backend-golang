@@ -20,6 +20,7 @@ type Postgres struct {
 	dbType DBType
 	name   string
 	param  *share.Config
+	schema *string
 }
 
 // GetParam implements DataSource.
@@ -41,6 +42,7 @@ type PostgresConnection struct {
 	tx     pgx.Tx
 	dbType DBType
 	name   string
+	schema *string
 }
 
 var MATCH_PARAM = regexp.MustCompile(`(--.*?$)|(\/\*[\s\S]*?\*\/)|('[^']*?')|("[^"]*?")|(::?)([a-zA-Z0-9_]+)`)
@@ -49,6 +51,8 @@ var MATCH_PARAM = regexp.MustCompile(`(--.*?$)|(\/\*[\s\S]*?\*\/)|('[^']*?')|("[
 func (p *PostgresConnection) Close() error {
 	return p.Release()
 }
+
+func (c *PostgresConnection) GetSchema() *string { return c.schema }
 
 // Commit implements Connection.
 func (p *PostgresConnection) Commit() error {
@@ -143,8 +147,11 @@ func (p *Postgres) GetConnection() (Connection, error) {
 		Conn:   conn,
 		dbType: p.dbType,
 		name:   p.name,
+		schema: p.schema,
 	}, nil
 }
+
+func (c *Postgres) GetSchema() *string { return c.schema }
 
 // GetType implements DataSource.
 func (p *Postgres) GetType() DBType {
@@ -237,7 +244,7 @@ func bindParams(query Query, prefix string) (string, []any) {
 			param[key] = ""
 		}
 	}
-
+	traceQuery(res, &param)
 	res = MATCH_PARAM.ReplaceAllStringFunc(res, func(s string) string {
 		if strings.HasPrefix(s, ":") && !strings.HasPrefix(s, "::") {
 			key := s[1:]
@@ -387,13 +394,24 @@ func NewPostgresConfig(param *share.Config) (config *pgxpool.Config, err error) 
 	if val, ok := param.GetString("password"); ok {
 		config.ConnConfig.Password = val
 	}
-	if val, ok := param.GetString("schema"); ok && !strings.Contains(val, "'") && !strings.Contains(val, ";") {
+	schema, err := schemaFrom(param)
+	if err != nil {
+		return nil, err
+	}
+	if schema != "" {
 		config.AfterConnect = func(ctx context.Context, c *pgx.Conn) error {
 			if err := afterConnect(ctx, c); err != nil {
 				return err
 			}
-			if _, err := c.Exec(context.Background(), fmt.Sprintf("set search_path = %s;", val)); err != nil {
+			if _, err := c.Exec(ctx, "set search_path = "+schema); err != nil {
 				return err
+			}
+			var exists bool
+			if err := c.QueryRow(ctx, "select exists(select 1 from pg_catalog.pg_namespace where nspname = lower($1))", schema).Scan(&exists); err != nil {
+				return err
+			}
+			if !exists {
+				return fmt.Errorf("specified schema does not exists")
 			}
 			return nil
 		}
@@ -416,10 +434,15 @@ func NewPostgres(name string, param *share.Config) (DataSource, error) {
 	if err != nil {
 		return nil, err
 	}
+	schema, err := schemaPtr(param)
+	if err != nil {
+		return nil, err
+	}
 	return &Postgres{
 		Pool:   pool,
 		dbType: PostgresType,
 		name:   name,
 		param:  param,
+		schema: schema,
 	}, nil
 }

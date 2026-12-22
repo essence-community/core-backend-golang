@@ -22,6 +22,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin,
 }
 
 func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
+	plugin.DebugRequest(ctx, p.Name(), "InitContext")
 	name := queryName(ctx)
 	if name == "modify" || knownQuery(name) {
 		return nil
@@ -30,10 +31,12 @@ func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
 }
 
 func (p *ProviderPlugin) ProcessSingle(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessSingle")
 	return p.run(ctx)
 }
 
 func (p *ProviderPlugin) ProcessStream(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessStream")
 	return p.run(ctx)
 }
 

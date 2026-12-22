@@ -84,6 +84,7 @@ func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 }
 
 func (d *DataPlugin) BeforeQueryExecutePerform(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, d.Name(), "BeforeQueryExecutePerform")
 	raw, _ := (*ctx.Query.GetInput())["json"].(string)
 	doc := map[string]any{}
 	_ = json.Unmarshal([]byte(raw), &doc)
@@ -144,6 +145,7 @@ func (d *DataPlugin) BeforeQueryExecutePerform(ctx *plugin.Context) (*share.Resu
 }
 
 func (d *DataPlugin) AfterQueryExecutePerform(ctx *plugin.Context, result *share.Result) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, d.Name(), "AfterQueryExecutePerform")
 	raw, _ := (*ctx.Query.GetInput())["json"].(string)
 	doc := map[string]any{}
 	_ = json.Unmarshal([]byte(raw), &doc)

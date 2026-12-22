@@ -32,6 +32,7 @@ func NewEventPlugin(name string, param *share.Config) (plugin.EventPlugin, error
 func (p *EventPlugin) Name() string { return p.name }
 
 func (p *EventPlugin) Init(reload bool) error {
+	plugin.DebugInit(p.Name(), reload)
 	_ = p.Destroy()
 	p.stop = false
 	if p.ds == nil {
@@ -70,6 +71,7 @@ func (p *EventPlugin) Destroy() error {
 }
 
 func (p *EventPlugin) onNotify(payload string) {
+	plugin.DebugPlugin(p.Name(), "onNotify", zap.String("payload", payload))
 	var msg map[string]any
 	if json.Unmarshal([]byte(payload), &msg) != nil {
 		return

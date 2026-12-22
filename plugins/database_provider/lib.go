@@ -24,6 +24,7 @@ type ProviderPlugin struct {
 
 // InitContext implements plugin.ProviderPlugin.
 func (p *ProviderPlugin) InitContext(context *plugin.Context) share.ProcessError {
+	plugin.DebugRequest(context, p.Name(), "InitContext")
 	conn, err := p.dataSource.GetConnection()
 	if err != nil {
 		return share.NewProcessError(500, err.Error())
@@ -34,6 +35,7 @@ func (p *ProviderPlugin) InitContext(context *plugin.Context) share.ProcessError
 
 // ProcessSingle implements plugin.ProviderPlugin.
 func (p *ProviderPlugin) ProcessSingle(ctx *plugin.Context) (res *share.Result, e share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessSingle")
 	var (
 		r   *db.ResultConnection
 		err error
@@ -64,6 +66,7 @@ func (p *ProviderPlugin) ProcessSingle(ctx *plugin.Context) (res *share.Result, 
 
 // ProcessStream implements plugin.ProviderPlugin.
 func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (res *share.Result, e share.ProcessError) {
+	plugin.DebugRequest(context, p.Name(), "ProcessStream")
 	var (
 		r   *db.ResultConnection
 		err error

@@ -26,6 +26,7 @@ type ProviderPlugin struct {
 
 // ProcessAuth implements plugin.AuthProviderPlugin.
 func (p *ProviderPlugin) ProcessAuth(context *plugin.Context) (res *share.Session, err share.ProcessError) {
+	plugin.DebugRequest(context, p.Name(), "ProcessAuth")
 	var user *User
 	cvLogin, ok := (*context.Query.GetInput())["cv_login"]
 	if !ok {

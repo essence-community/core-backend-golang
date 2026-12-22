@@ -58,7 +58,8 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 	return p, nil
 }
 
-func (p *ProviderPlugin) Init(bool) error {
+func (p *ProviderPlugin) Init(reload bool) error {
+	plugin.DebugInit(p.Name(), reload)
 	if p.url == "" || p.bindUser == "" || p.bindPass == "" {
 		return fmt.Errorf("adUrl, adLogin and adPassword are required")
 	}
@@ -66,6 +67,7 @@ func (p *ProviderPlugin) Init(bool) error {
 }
 
 func (p *ProviderPlugin) InitSessionStore(store plugin.SessionStore) error {
+	plugin.DebugPlugin(p.Name(), "InitSessionStore")
 	seen := map[string]map[string]any{}
 	loginOf := map[string]string{}
 	for _, g := range p.groups {
@@ -93,6 +95,7 @@ func (p *ProviderPlugin) InitSessionStore(store plugin.SessionStore) error {
 }
 
 func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
+	plugin.DebugRequest(ctx, p.Name(), "InitContext")
 	if ctx.Action != plugin.AuthAction {
 		return error_gate.UNSUPPORTED_METHOD
 	}
@@ -103,6 +106,7 @@ func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
 }
 
 func (p *ProviderPlugin) ProcessAuth(ctx *plugin.Context) (*share.Session, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessAuth")
 	in := ctx.Query.GetInput()
 	login := fmt.Sprint((*in)["cv_login"])
 	pass := fmt.Sprint((*in)["cv_password"])
@@ -114,6 +118,7 @@ func (p *ProviderPlugin) ProcessAuth(ctx *plugin.Context) (*share.Session, share
 }
 
 func (p *ProviderPlugin) AfterSessionInit(ctx *plugin.Context) error {
+	plugin.DebugRequest(ctx, p.Name(), "AfterSessionInit")
 	if ctx.Session != nil || ctx.Action == plugin.AuthAction {
 		return nil
 	}

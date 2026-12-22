@@ -28,6 +28,7 @@ type fakeConn struct {
 }
 
 func (f *fakeConn) GetType() db.DBType { return db.PostgresType }
+func (f *fakeConn) GetSchema() *string { return nil }
 func (f *fakeConn) StartTx() error     { return nil }
 func (f *fakeConn) HandleResultWithQuery(context.Context, db.Query, db.OptionHandler) (*db.ResultConnection, error) {
 	return nil, nil

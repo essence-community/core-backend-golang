@@ -55,6 +55,7 @@ func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 }
 
 func (d *DataPlugin) BeforeInitQueryPerform(ctx *plugin.Context) share.ProcessError {
+	plugin.DebugRequest(ctx, d.Name(), "BeforeInitQueryPerform")
 	if !strings.EqualFold(ctx.QueryName, d.notify) || d.notify == "" || ctx.Action != plugin.SingleAction {
 		return nil
 	}
@@ -107,6 +108,7 @@ func (d *DataPlugin) BeforeInitQueryPerform(ctx *plugin.Context) share.ProcessEr
 }
 
 func (d *DataPlugin) BeforeQueryExecutePerform(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, d.Name(), "BeforeQueryExecutePerform")
 	raw := jsonText(ctx)
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil

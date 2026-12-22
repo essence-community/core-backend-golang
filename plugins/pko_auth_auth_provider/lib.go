@@ -62,7 +62,8 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 	return p, nil
 }
 
-func (p *ProviderPlugin) Init(bool) error {
+func (p *ProviderPlugin) Init(reload bool) error {
+	plugin.DebugInit(p.Name(), reload)
 	dsName, ok := p.param.GetString("db.dataSource")
 	if !ok || dsName == "" {
 		return fmt.Errorf("Not found db.dataSource provider %s", p.name)
@@ -84,6 +85,7 @@ func (p *ProviderPlugin) Init(bool) error {
 }
 
 func (p *ProviderPlugin) InitSessionStore(store plugin.SessionStore) error {
+	plugin.DebugPlugin(p.Name(), "InitSessionStore")
 	users, err := p.ds.HandleArrayWithQuery(context.Background(), db.NewQuery(accountSQL), db.NewOptionHandler())
 	if err != nil {
 		return err
@@ -109,6 +111,7 @@ func (p *ProviderPlugin) InitSessionStore(store plugin.SessionStore) error {
 }
 
 func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
+	plugin.DebugRequest(ctx, p.Name(), "InitContext")
 	if ctx.Action != plugin.AuthAction {
 		return error_gate.UNSUPPORTED_METHOD
 	}
@@ -119,6 +122,7 @@ func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
 }
 
 func (p *ProviderPlugin) ProcessAuth(ctx *plugin.Context) (*share.Session, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessAuth")
 	row, ok, err := p.ds.HandleSingleWithQuery(ctx.Ctx, ctx.Query, db.NewOptionHandler())
 	if err != nil {
 		return nil, error_gate.AUTH_UNAUTHORIZED
@@ -135,6 +139,7 @@ func (p *ProviderPlugin) ProcessAuth(ctx *plugin.Context) (*share.Session, share
 }
 
 func (p *ProviderPlugin) AfterSessionInit(ctx *plugin.Context) error {
+	plugin.DebugRequest(ctx, p.Name(), "AfterSessionInit")
 	if ctx.Session != nil || ctx.Action == plugin.AuthAction {
 		return nil
 	}

@@ -73,7 +73,8 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 	}, nil
 }
 
-func (p *ProviderPlugin) Init(bool) error {
+func (p *ProviderPlugin) Init(reload bool) error {
+	plugin.DebugInit(p.Name(), reload)
 	if p.realm == "" {
 		return fmt.Errorf("realmUrl is required")
 	}
@@ -81,6 +82,7 @@ func (p *ProviderPlugin) Init(bool) error {
 }
 
 func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
+	plugin.DebugRequest(ctx, p.Name(), "InitContext")
 	if ctx.Action != plugin.AuthAction && codeOf(ctx, p.paramName) == "" {
 		return error_gate.UNSUPPORTED_METHOD
 	}
@@ -88,6 +90,7 @@ func (p *ProviderPlugin) InitContext(ctx *plugin.Context) share.ProcessError {
 }
 
 func (p *ProviderPlugin) ProcessAuth(ctx *plugin.Context) (*share.Session, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessAuth")
 	if code := codeOf(ctx, p.paramName); code != "" {
 		sess, err := p.exchange(ctx, "authorization_code", url.Values{"code": {code}, "redirect_uri": {p.redirect}})
 		return sess, err
@@ -102,6 +105,7 @@ func (p *ProviderPlugin) ProcessAuth(ctx *plugin.Context) (*share.Session, share
 }
 
 func (p *ProviderPlugin) ProcessSingle(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessSingle")
 	code := codeOf(ctx, p.paramName)
 	if code == "" {
 		return nil, p.redirectErr()
@@ -115,10 +119,12 @@ func (p *ProviderPlugin) ProcessSingle(ctx *plugin.Context) (*share.Result, shar
 }
 
 func (p *ProviderPlugin) ProcessStream(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessStream")
 	return p.ProcessSingle(ctx)
 }
 
 func (p *ProviderPlugin) AfterSessionInit(ctx *plugin.Context) error {
+	plugin.DebugRequest(ctx, p.Name(), "AfterSessionInit")
 	if ctx.Action == plugin.AuthAction {
 		return nil
 	}

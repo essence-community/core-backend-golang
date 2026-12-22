@@ -52,6 +52,7 @@ func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 }
 
 func (d *DataPlugin) BeforeQueryExecutePerform(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, d.Name(), "BeforeQueryExecutePerform")
 	raw := jsonText(ctx)
 	if strings.TrimSpace(raw) == "" {
 		return nil, share.NewProcessError(-1, "параметр json не найден")

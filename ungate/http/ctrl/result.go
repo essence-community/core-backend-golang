@@ -92,7 +92,9 @@ func jsonErrorResult(err error, context *plugin.Context, metaData map[string]any
 		return buf
 	}
 	var buffer bytes.Buffer
-	buffer.WriteString(`{"success":false,"err_code":` + strconv.Itoa(code) + `,"err_text":"Unknown Exception","metaData":{"`)
+	buffer.WriteString(`{"success":false,"err_code":`)
+	buffer.WriteString(strconv.Itoa(code))
+	buffer.WriteString(`,"err_text":"Unknown Exception","metaData":{"`)
 	buffer.WriteString(share.REQUEST_ID_KEY)
 	buffer.WriteString(`":"`)
 	buffer.WriteString(context.RequestID.String())

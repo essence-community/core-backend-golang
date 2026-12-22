@@ -61,6 +61,7 @@ func NewEventPlugin(name string, param *share.Config) (plugin.EventPlugin, error
 func (p *EventPlugin) Name() string { return p.name }
 
 func (p *EventPlugin) Init(reload bool) error {
+	plugin.DebugInit(p.Name(), reload)
 	_ = p.Destroy()
 	if p.ds == nil {
 		dsName, ok := "", false
@@ -118,6 +119,7 @@ func (p *EventPlugin) loop() {
 }
 
 func (p *EventPlugin) onNotify(payload string) {
+	plugin.DebugPlugin(p.Name(), "onNotify", zap.String("payload", payload))
 	if tableEnds(payload, "t_notification") {
 		p.read()
 	}

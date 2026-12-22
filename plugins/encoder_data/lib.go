@@ -50,6 +50,7 @@ func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 }
 
 func (d *DataPlugin) BeforeQueryExecutePerform(ctx *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, d.Name(), "BeforeQueryExecutePerform")
 	if !d.before {
 		return nil, nil
 	}
@@ -57,6 +58,7 @@ func (d *DataPlugin) BeforeQueryExecutePerform(ctx *plugin.Context) (*share.Resu
 }
 
 func (d *DataPlugin) AfterQueryExecutePerform(ctx *plugin.Context, result *share.Result) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(ctx, d.Name(), "AfterQueryExecutePerform")
 	if d.before || result == nil || result.Result == nil || result.Code == share.Break {
 		return nil, nil
 	}

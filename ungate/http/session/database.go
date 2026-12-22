@@ -12,7 +12,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 )
+
+// logSessionError пишет ошибку БД-хранилища сессий.
+func logSessionError(op string, err error) {
+	zap.L().Error(op, zap.Error(err))
+}
 
 type Session struct {
 	session    *share.Session
@@ -38,13 +44,14 @@ func (i *DataBaseStore) DeleteSession(sessionId uuid.UUID) bool {
 	query := db.NewQuery(`
 -- DELETE session
 UPDATE ` + i.sessionTable + `
-SET cl_delete=true
+SET cl_delete=1
 WHERE ck_id=:id
 	`)
 	input := (*query.GetInput())
 	input["id"] = sessionId.String()
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("delete session", err)
 		i.Lock()
 		defer i.Unlock()
 		delete(i.session, sessionId)
@@ -98,6 +105,7 @@ WHERE ck_id=:id
 	input["id"] = id
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("delete cache", err)
 		return false
 	}
 	res.AsyncReadResult()
@@ -115,6 +123,7 @@ WHERE ck_id=:id
 	input["id"] = id + ":" + provider
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("delete user", err)
 		return false
 	}
 	res.AsyncReadResult()
@@ -138,6 +147,7 @@ FROM ` + i.sessionTable + ` t where t.ck_id = :id
 	input["id"] = sessionId.String()
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("is expire", err)
 		return false
 	}
 	isExpire := true
@@ -176,6 +186,7 @@ FROM ` + i.cacheTable + ` t where t.ck_id = :id
 	input["id"] = id
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("load cache", err)
 		return nil, false
 	}
 	val, ok := res.GetFirst()
@@ -189,6 +200,7 @@ FROM ` + i.cacheTable + ` t where t.ck_id = :id
 			case string:
 				err := json.Unmarshal([]byte(value), &v)
 				if err != nil {
+					logSessionError("load cache", err)
 					v = nil
 					ok = false
 				} else {
@@ -197,6 +209,7 @@ FROM ` + i.cacheTable + ` t where t.ck_id = :id
 			case []byte:
 				err := json.Unmarshal(value, &v)
 				if err != nil {
+					logSessionError("load cache", err)
 					v = nil
 					ok = false
 				} else {
@@ -229,12 +242,13 @@ func (i *DataBaseStore) LoadSession(sessionId uuid.UUID) (session *share.Session
 	query := db.NewQuery(`
 -- SELECT session
 SELECT t.cct_data as data, t.ct_expire as expire
-FROM ` + i.sessionTable + ` t where t.ck_id = :id and not t.cl_delete and t.ct_expire > now()
+FROM ` + i.sessionTable + ` t where t.ck_id = :id and t.cl_delete = 0 and t.ct_expire > now()
 	`)
 	input := (*query.GetInput())
 	input["id"] = sessionId.String()
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("load session", err)
 		return nil, false
 	}
 	val, exist := res.GetFirst()
@@ -245,6 +259,7 @@ FROM ` + i.sessionTable + ` t where t.ck_id = :id and not t.cl_delete and t.ct_e
 			case string:
 				err := json.Unmarshal([]byte(value), &sess)
 				if err != nil {
+					logSessionError("load session", err)
 					ok = false
 				} else {
 					session = &sess
@@ -253,6 +268,7 @@ FROM ` + i.sessionTable + ` t where t.ck_id = :id and not t.cl_delete and t.ct_e
 			case []byte:
 				err := json.Unmarshal(value, &sess)
 				if err != nil {
+					logSessionError("load session", err)
 					ok = false
 				} else {
 					session = &sess
@@ -292,6 +308,7 @@ FROM ` + i.userTable + ` t where t.ck_id = :id and t.ck_d_provider = :provider
 	input["provider"] = provider
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("load user", err)
 		return nil, false
 	}
 	for val := range res.Result {
@@ -303,6 +320,7 @@ FROM ` + i.userTable + ` t where t.ck_id = :id and t.ck_d_provider = :provider
 			case string:
 				err := json.Unmarshal([]byte(value), &v)
 				if err != nil {
+					logSessionError("load user", err)
 					v = nil
 					ok = false
 				} else {
@@ -311,6 +329,7 @@ FROM ` + i.userTable + ` t where t.ck_id = :id and t.ck_d_provider = :provider
 			case []byte:
 				err := json.Unmarshal(value, &v)
 				if err != nil {
+					logSessionError("load user", err)
 					v = nil
 					ok = false
 				} else {
@@ -335,6 +354,7 @@ FROM ` + i.userTable + ` t where t.ck_d_provider = :provider
 	input["provider"] = provider
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("load users", err)
 		return arr, false
 	}
 
@@ -348,12 +368,16 @@ FROM ` + i.userTable + ` t where t.ck_d_provider = :provider
 				err = json.Unmarshal([]byte(value), &v)
 				if err == nil {
 					arr = append(arr, v)
+				} else {
+					logSessionError("load users", err)
 				}
 			case []byte:
 				var v map[string]any
 				err = json.Unmarshal(value, &v)
 				if err == nil {
 					arr = append(arr, v)
+				} else {
+					logSessionError("load users", err)
 				}
 			}
 		}
@@ -370,6 +394,7 @@ FROM ` + i.userTable + ` t
 	`)
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("list users", err)
 		return nil
 	}
 	arr := make([]map[string]any, 0)
@@ -398,10 +423,11 @@ func (i *DataBaseStore) ListSessions() []map[string]any {
 	query := db.NewQuery(`
 -- SELECT session
 SELECT t.ck_id as id, t.cct_data as data
-FROM ` + i.sessionTable + ` t where not t.cl_delete and t.ct_expire > now()
+FROM ` + i.sessionTable + ` t where t.cl_delete = 0 and t.ct_expire > now()
 	`)
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("list sessions", err)
 		return i.cachedSessions()
 	}
 	arr := make([]map[string]any, 0)
@@ -409,16 +435,26 @@ FROM ` + i.sessionTable + ` t where not t.cl_delete and t.ct_expire > now()
 		var sess share.Session
 		switch value := val["data"].(type) {
 		case string:
-			_ = json.Unmarshal([]byte(value), &sess)
+			if err = json.Unmarshal([]byte(value), &sess); err != nil {
+				logSessionError("list sessions", err)
+			}
 		case []byte:
-			_ = json.Unmarshal(value, &sess)
+			if err = json.Unmarshal(value, &sess); err != nil {
+				logSessionError("list sessions", err)
+			}
 		case map[string]any:
-			raw, _ := json.Marshal(value)
-			_ = json.Unmarshal(raw, &sess)
+			raw, err := json.Marshal(value)
+			if err != nil {
+				logSessionError("list sessions", err)
+			} else if err = json.Unmarshal(raw, &sess); err != nil {
+				logSessionError("list sessions", err)
+			}
 		}
 		if sid := asText(val["id"]); sid != "" {
 			if id, err := uuid.Parse(sid); err == nil {
 				sess.SessionId = id
+			} else {
+				logSessionError("list sessions", err)
 			}
 		}
 		arr = append(arr, sessionRow(&sess))
@@ -446,13 +482,17 @@ func decodeMap(v any) map[string]any {
 		return value
 	case string:
 		var obj map[string]any
-		if json.Unmarshal([]byte(value), &obj) == nil {
+		if err := json.Unmarshal([]byte(value), &obj); err == nil {
 			return obj
+		} else {
+			logSessionError("decode map", err)
 		}
 	case []byte:
 		var obj map[string]any
-		if json.Unmarshal(value, &obj) == nil {
+		if err := json.Unmarshal(value, &obj); err == nil {
 			return obj
+		} else {
+			logSessionError("decode map", err)
 		}
 	}
 	return nil
@@ -475,7 +515,7 @@ func (i *PGDataBaseStore) SaveSession(sess *share.Session) bool {
 -- INSERT session
 INSERT INTO ` + i.sessionTable + `
 (ck_user, ck_id, cct_data, ct_expire, cl_delete, ct_create, ct_change)
-VALUES(999999, :id, :data, :expire, false, now(), now())
+VALUES(999999, :id, :data, :expire, 0, now(), now())
 ON CONFLICT (ck_id)
 DO UPDATE 
 SET ck_user=EXCLUDED.ck_user, cct_data=EXCLUDED.cct_data, ct_expire=EXCLUDED.ct_expire, ct_change=EXCLUDED.ct_change
@@ -485,10 +525,12 @@ SET ck_user=EXCLUDED.ck_user, cct_data=EXCLUDED.cct_data, ct_expire=EXCLUDED.ct_
 	input["expire"] = sess.Expire
 	input["data"], err = json.Marshal(sess)
 	if err != nil {
+		logSessionError("save session", err)
 		return false
 	}
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("save session", err)
 		return false
 	}
 	res.AsyncReadResult()
@@ -518,10 +560,12 @@ SET cct_data=EXCLUDED.cct_data, ct_change=EXCLUDED.ct_change
 	input["id"] = id
 	input["data"], err = json.Marshal(data)
 	if err != nil {
+		logSessionError("save cache", err)
 		return false
 	}
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("save cache", err)
 		return false
 	}
 	res.AsyncReadResult()
@@ -546,10 +590,12 @@ SET ck_d_provider=EXCLUDED.ck_d_provider, cct_data=EXCLUDED.cct_data, cv_login=E
 	input["provider"] = provider
 	input["data"], err = json.Marshal(data)
 	if err != nil {
+		logSessionError("save user", err)
 		return false
 	}
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("save user", err)
 		return false
 	}
 	res.AsyncReadResult()
@@ -580,10 +626,12 @@ VALUES (src.ck_user, src.ck_id, src.cct_data, src.ct_expire, src.ct_create, src.
 	input["dt_change"] = time.Now()
 	input["data"], err = json.Marshal(sess)
 	if err != nil {
+		logSessionError("save session", err)
 		return false
 	}
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("save session", err)
 		return false
 	}
 	res.AsyncReadResult()
@@ -619,10 +667,12 @@ VALUES (src.ck_user, src.ck_id, src.cct_data, src.ct_create, src.ct_change)
 	input["dt_change"] = time.Now()
 	input["data"], err = json.Marshal(data)
 	if err != nil {
+		logSessionError("save cache", err)
 		return false
 	}
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("save cache", err)
 		return false
 	}
 	res.AsyncReadResult()
@@ -653,10 +703,12 @@ VALUES (src.ck_user, src.ck_id, src.ck_d_provider, src.cct_data, src.cv_login, s
 	input["dt_change"] = time.Now()
 	input["data"], err = json.Marshal(data)
 	if err != nil {
+		logSessionError("save user", err)
 		return false
 	}
 	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
 	if err != nil {
+		logSessionError("save user", err)
 		return false
 	}
 	res.AsyncReadResult()
@@ -668,6 +720,7 @@ func NewDataBaseStore(param *share.Config) (res plugin.SessionStore, err error) 
 	dsname, _ := param.GetString("db.dataSource")
 	ds, err = db.GetDataSourceManager().GetDataSource(dsname)
 	if err != nil {
+		logSessionError("session datasource", err)
 		return
 	}
 	dbs := &DataBaseStore{

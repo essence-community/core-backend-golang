@@ -29,6 +29,7 @@ type DataPlugin struct {
 }
 
 func (d *DataPlugin) AfterInitQueryPerform(ctx *plugin.Context) share.ProcessError {
+	plugin.DebugRequest(ctx, d.Name(), "AfterInitQueryPerform")
 	if ctx.Action != plugin.StreamAction {
 		return nil
 	}

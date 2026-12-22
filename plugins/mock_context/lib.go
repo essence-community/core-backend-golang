@@ -20,6 +20,7 @@ type ContextPlugin struct {
 
 // InitContext implements plugin.ContextPlugin.
 func (c *ContextPlugin) InitContext(context *plugin.Context) (*share.Result, share.ProcessError) {
+	plugin.DebugRequest(context, c.Name(), "InitContext")
 	res := share.NewResult()
 	switch context.QueryName {
 	case "STREAM":
