@@ -116,9 +116,9 @@ func jwt(claims map[string]any) string {
 
 type memStore struct{}
 
-func (m *memStore) CreateSession(id, provider string, duration time.Duration, data map[string]any) (*share.Session, bool) {
+func (m *memStore) CreateSession(id, provider string, duration time.Duration, login string, action []string, data map[string]any) (*share.Session, bool) {
 	s := share.NewSession()
-	s.Id, s.Provider, s.Data, s.Duration = id, provider, data, duration
+	s.Id, s.Provider, s.Login, s.Action, s.Data, s.Duration = id, provider, login, action, data, duration
 	return &s, true
 }
 func (m *memStore) LoadSession(uuid.UUID) (*share.Session, bool) { return nil, false }

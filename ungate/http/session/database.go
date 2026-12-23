@@ -65,12 +65,14 @@ WHERE ck_id=:id
 }
 
 // CreateSession implements plugin.SessionStore.
-func (i *PGDataBaseStore) CreateSession(id string, provider string, duration time.Duration, data map[string]any) (session *share.Session, ok bool) {
+func (i *PGDataBaseStore) CreateSession(id string, provider string, duration time.Duration, login string, action []string, data map[string]any) (session *share.Session, ok bool) {
 	sess := share.NewSession()
 	sess.Id = id
 	sess.Provider = provider
 	sess.Data = data
 	sess.IsNew = true
+	sess.Login = login
+	sess.Action = action
 	sess.Expire = time.Now().Add(duration)
 	sess.Duration = duration
 	if i.SaveSession(&sess) {
@@ -80,12 +82,14 @@ func (i *PGDataBaseStore) CreateSession(id string, provider string, duration tim
 }
 
 // CreateSession implements plugin.SessionStore.
-func (i *DataBaseStore) CreateSession(id string, provider string, duration time.Duration, data map[string]any) (session *share.Session, ok bool) {
+func (i *DataBaseStore) CreateSession(id string, provider string, duration time.Duration, login string, action []string, data map[string]any) (session *share.Session, ok bool) {
 	sess := share.NewSession()
 	sess.Id = id
 	sess.Provider = provider
 	sess.Data = data
 	sess.IsNew = true
+	sess.Login = login
+	sess.Action = action
 	sess.Expire = time.Now().Add(duration)
 	sess.Duration = duration
 	if i.SaveSession(&sess) {

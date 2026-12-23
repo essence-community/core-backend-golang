@@ -23,7 +23,7 @@ const userQuery = "/*Login*/\n" +
 	"                   'cv_patronymic', u.cv_patronymic,\n" +
 	"                   'cv_email', u.cv_email,\n" +
 	"                   'ca_actions', (\n" +
-	"                        select jsonb_agg(distinct dra.ck_action) \n" +
+	"                        select jsonb_agg(distinct dra.ck_action::text) \n" +
 	"                        from s_at.t_account_role ur\n" +
 	"                        join s_at.t_role_action dra on ur.ck_role = dra.ck_role\n" +
 	"                        where ur.ck_account = u.ck_id\n" +
@@ -70,7 +70,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 		name:               name,
 		param:              param,
 		guest:              guest,
-		duration:           utils.ParseDuration(raw, 30*time.Minute),
+		duration:           utils.ParseDuration(raw, 60*time.Minute),
 	}, nil
 }
 
@@ -166,7 +166,7 @@ func (p *ProviderPlugin) AfterSessionInit(context *plugin.Context) error {
 		return p.attach(context, q)
 	}
 	if p.guest != "" && guestOn(context.Params["connect_guest"]) {
-		sess, ok := context.SessionStore.CreateSession(p.guest, p.name, p.duration, map[string]any{})
+		sess, ok := context.SessionStore.CreateSession(p.guest, p.name, p.duration, "", nil, map[string]any{})
 		if ok {
 			context.Session = sess
 		}
@@ -214,13 +214,10 @@ func (p *ProviderPlugin) openSession(context *plugin.Context, row map[string]any
 		data = row
 		actions = row["ca_actions"]
 	}
-	sess, ok := context.SessionStore.CreateSession(id, p.name, p.duration, data)
+	login, _ := data["cv_login"].(string)
+	sess, ok := context.SessionStore.CreateSession(id, p.name, p.duration, login, actionList(actions), data)
 	if !ok || sess == nil {
 		return nil, error_gate.AUTH_UNAUTHORIZED
-	}
-	sess.Action = actionList(actions)
-	if login, ok := data["cv_login"].(string); ok {
-		sess.Login = login
 	}
 	return sess, nil
 }

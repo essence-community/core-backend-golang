@@ -95,7 +95,8 @@ func HandleProvider(context *plugin.Context, rctx *RouterContext) (res *share.Re
 		err = error_gate.REQUIRED_AUTH
 		return
 	}
-	if conn := context.Query.GetConnection(); conn != nil {
+	if conn := context.Query.GetConnection(); conn != nil &&
+		(context.Action == plugin.SingleAction || context.Action == plugin.UploadAction) {
 		err = (*conn).StartTx()
 	}
 	if err != nil {

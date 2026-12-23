@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"share/plugin"
 	"share/utils"
 	"ungate/cluster/clusterv1"
 	"ungate/http/notify"
 	"ungate/http/session"
-	"github.com/google/uuid"
-	"github.com/gorilla/websocket"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
 )
 
 func TestExecuteDropAndUnknown(t *testing.T) {
@@ -89,7 +89,7 @@ func TestGetWsUsers(t *testing.T) {
 	store := session.NewInMemoryStore()
 	secret := []byte("secret")
 	notify.Default.AddStore(store, secret)
-	sess, _ := store.CreateSession("ann", "ad", time.Hour, nil)
+	sess, _ := store.CreateSession("ann", "ad", time.Hour, "", nil, nil)
 	store.SaveSession(sess)
 	signed := sess.SessionId.String() + "." + utils.CreateSign(sess.SessionId, secret)
 	srv := httptest.NewServer(http.HandlerFunc(notify.Default.ServeHTTP))

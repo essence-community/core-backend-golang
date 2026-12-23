@@ -75,10 +75,12 @@ type memStore struct {
 	users []map[string]any
 }
 
-func (m *memStore) CreateSession(id string, provider string, duration time.Duration, data map[string]any) (*share.Session, bool) {
+func (m *memStore) CreateSession(id string, provider string, duration time.Duration, login string, action []string, data map[string]any) (*share.Session, bool) {
 	s := share.NewSession()
 	s.Id = id
 	s.Provider = provider
+	s.Login = login
+	s.Action = action
 	s.Data = data
 	s.Duration = duration
 	return &s, true

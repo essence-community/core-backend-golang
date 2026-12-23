@@ -43,7 +43,7 @@ func (i *InMemoryStore) DeleteSession(sessionId uuid.UUID) bool {
 }
 
 // CreateSession implements plugin.SessionStore.
-func (i *InMemoryStore) CreateSession(id string, provider string, duration time.Duration, data map[string]any) (session *share.Session, ok bool) {
+func (i *InMemoryStore) CreateSession(id string, provider string, duration time.Duration, login string, action []string, data map[string]any) (session *share.Session, ok bool) {
 	i.Lock()
 	defer i.Unlock()
 	sess := share.NewSession()
@@ -51,6 +51,8 @@ func (i *InMemoryStore) CreateSession(id string, provider string, duration time.
 	sess.Provider = provider
 	sess.Data = data
 	sess.IsNew = true
+	sess.Action = action
+	sess.Login = login
 	sess.Expire = time.Now().Add(duration)
 	sess.Duration = duration
 	i.session[sess.SessionId] = &sess

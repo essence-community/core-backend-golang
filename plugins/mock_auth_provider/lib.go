@@ -49,12 +49,11 @@ func (p *ProviderPlugin) ProcessAuth(context *plugin.Context) (res *share.Sessio
 		return
 	}
 
-	res, ok = context.SessionStore.CreateSession(user.Id, p.name, time.Hour, user.Data)
+	res, ok = context.SessionStore.CreateSession(user.Id, p.name, time.Hour, user.Login, user.Action, user.Data)
 	if !ok {
 		err = error_gate.AUTH_UNAUTHORIZED
 		return
 	}
-	res.Action = user.Action
 	return
 }
 

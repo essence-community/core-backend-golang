@@ -134,18 +134,17 @@ func isNotExist(param *utils.ValueMap, keys []string, key string) bool {
 }
 
 func (d *DataPlugin) applyModify(context *plugin.Context) {
-	query := context.Query
-	conn := query.GetConnection()
+	conn := context.Query.GetConnection()
 	if !d.enableModify || d.queryModify != context.QueryName || conn == nil {
 		return
 	}
 	switch (*conn).GetType() {
 	case db.PostgresType:
-		query.HandleMacro(regexp.MustCompile(`[\s\S]*`), "select "+query.GetBody()+"(:sess_ck_id, :sess_session, :json) as result`")
+		context.Query.HandleMacro(regexp.MustCompile(`[\s\S]*`), "select "+context.Query.GetBody()+"(:sess_ck_id, :sess_session, :json) as result")
 		return
 	case db.OracleType:
-		query.HandleMacro(regexp.MustCompile(`[\s\S]*`), "begin\n"+
-			":result := "+query.GetBody()+"(:sess_ck_id, :sess_session, :json);\n"+
+		context.Query.HandleMacro(regexp.MustCompile(`[\s\S]*`), "begin\n"+
+			":result := "+context.Query.GetBody()+"(:sess_ck_id, :sess_session, :json);\n"+
 			"end;")
 		return
 	}

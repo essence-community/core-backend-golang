@@ -10,6 +10,7 @@ import (
 	"share/db"
 	"share/error_gate"
 	"share/plugin"
+	"share/utils"
 	"strings"
 	"time"
 )
@@ -45,6 +46,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 	base, _ := param.GetString("adBaseDN")
 	def, _ := param.GetString("adDefaultAction")
 	rawGroups, _ := param.GetString("adMapGroups")
+	raw, _ := param.GetString("sessionDuration")
 	p := &ProviderPlugin{
 		AuthProviderPlugin: plugin.NewNullAuthProviderPlugin(name, param),
 		name:               name,
@@ -55,7 +57,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 		base:               base,
 		groups:             parseGroups(rawGroups),
 		defaults:           splitCSV(def),
-		duration:           30 * time.Minute,
+		duration:           utils.ParseDuration(raw, 60*time.Minute),
 	}
 	p.auth = func(u, pw string) (bool, error) { return ldapAuth(url, u, pw) }
 	p.find = func(u string) (*ldapEntry, error) { return ldapFind(url, user, pass, base, u) }
@@ -186,12 +188,10 @@ func (p *ProviderPlugin) ldapSession(ctx *plugin.Context, login, pass string, ch
 }
 
 func (p *ProviderPlugin) open(ctx *plugin.Context, id string, data map[string]any, actions []string, login string) (*share.Session, share.ProcessError) {
-	sess, ok := ctx.SessionStore.CreateSession(id, p.name, p.duration, data)
+	sess, ok := ctx.SessionStore.CreateSession(id, p.name, p.duration, login, actions, data)
 	if !ok || sess == nil {
 		return nil, error_gate.AUTH_UNAUTHORIZED
 	}
-	sess.Action = actions
-	sess.Login = login
 	return sess, nil
 }
 

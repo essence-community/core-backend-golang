@@ -5,6 +5,7 @@ import (
 	"share"
 	"share/error_gate"
 	"share/plugin"
+	"share/utils"
 	"strings"
 	"time"
 )
@@ -39,6 +40,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 	user, _ := param.GetString("adLogin")
 	pass, _ := param.GetString("adPassword")
 	base, _ := param.GetString("adBaseDN")
+	raw, _ := param.GetString("sessionDuration")
 	p := &ProviderPlugin{
 		AuthProviderPlugin: plugin.NewNullAuthProviderPlugin(name, param),
 		name:               name,
@@ -47,7 +49,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 		bindUser:           user,
 		bindPass:           pass,
 		base:               base,
-		duration:           30 * time.Minute,
+		duration:           utils.ParseDuration(raw, 60*time.Minute),
 		groups:             readGroups(param),
 		attrs:              readAttrs(param),
 	}
@@ -151,12 +153,10 @@ func (p *ProviderPlugin) sessionFromCatalog(ctx *plugin.Context, login string) (
 			continue
 		}
 		id := fmt.Sprint(u["ck_id"])
-		sess, ok := ctx.SessionStore.CreateSession(id, p.name, p.duration, u)
+		sess, ok := ctx.SessionStore.CreateSession(id, p.name, p.duration, login, actionList(u["ca_actions"]), u)
 		if !ok || sess == nil {
 			return nil, error_gate.AUTH_UNAUTHORIZED
 		}
-		sess.Login = login
-		sess.Action = actionList(u["ca_actions"])
 		return sess, nil
 	}
 	return nil, error_gate.AUTH_UNAUTHORIZED

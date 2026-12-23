@@ -133,7 +133,8 @@ func (p *ProviderPlugin) ProcessAuth(ctx *plugin.Context) (*share.Session, share
 		return nil, error_gate.AUTH_UNAUTHORIZED
 	}
 	id := first(rows[0], "cn_user")
-	sess, ok := ctx.SessionStore.CreateSession(id, p.name, p.duration, rows[0])
+	login, _ := (*in)["cv_login"].(string)
+	sess, ok := ctx.SessionStore.CreateSession(id, p.name, p.duration, login, nil, rows[0])
 	if !ok || sess == nil {
 		return nil, error_gate.AUTH_UNAUTHORIZED
 	}

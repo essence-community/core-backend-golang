@@ -10,6 +10,7 @@ import (
 	"share"
 	"share/error_gate"
 	"share/plugin"
+	"share/utils"
 	"strings"
 	"time"
 )
@@ -54,6 +55,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 	}
 	save, _ := param.GetBool("isSaveToken")
 	recursive, _ := param.GetBool("isEnableRecursiveAuth")
+	raw, _ := param.GetString("sessionDuration")
 	return &ProviderPlugin{
 		AuthProviderPlugin: plugin.NewNullAuthProviderPlugin(name, param),
 		name:               name,
@@ -67,7 +69,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 		recursive:          recursive,
 		grants:             grantMap(param),
 		attrs:              attrPairs(param),
-		duration:           30 * time.Minute,
+		duration:           utils.ParseDuration(raw, 60*time.Minute),
 		http:               &http.Client{Timeout: 30 * time.Second},
 		now:                time.Now,
 	}, nil
@@ -188,11 +190,11 @@ func (p *ProviderPlugin) sessionFrom(ctx *plugin.Context, claims map[string]any,
 			data[pair[1]] = v
 		}
 	}
-	sess, ok := ctx.SessionStore.CreateSession(id, p.name, p.duration, data)
+	login, _ := data["cv_login"].(string)
+	sess, ok := ctx.SessionStore.CreateSession(id, p.name, p.duration, login, p.actions(claims), data)
 	if !ok || sess == nil {
 		return nil, error_gate.AUTH_UNAUTHORIZED
 	}
-	sess.Action = p.actions(claims)
 	if p.saveToken {
 		sess.PrivateData["access_token"] = access
 		if refresh != "" {

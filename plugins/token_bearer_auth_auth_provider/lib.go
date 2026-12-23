@@ -12,6 +12,7 @@ import (
 	"share"
 	"share/error_gate"
 	"share/plugin"
+	"share/utils"
 	"strings"
 	"time"
 )
@@ -40,6 +41,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 	if idKey == "" {
 		idKey = "sub"
 	}
+	raw, _ := param.GetString("sessionDuration")
 	return &ProviderPlugin{
 		AuthProviderPlugin: plugin.NewNullAuthProviderPlugin(name, param),
 		name:               name,
@@ -49,7 +51,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 		redirect:           redirect,
 		idKey:              idKey,
 		grants:             grantMap(param),
-		duration:           30 * time.Minute,
+		duration:           utils.ParseDuration(raw, 60*time.Minute),
 		http:               &http.Client{Timeout: 30 * time.Second},
 	}, nil
 }
@@ -128,15 +130,14 @@ func (p *ProviderPlugin) sessionFrom(ctx *plugin.Context, claims map[string]any,
 	if id == "" || id == "<nil>" {
 		return nil, error_gate.AUTH_UNAUTHORIZED
 	}
-	sess, ok := ctx.SessionStore.CreateSession(id, p.name, p.duration, map[string]any{"ck_id": id})
-	if !ok || sess == nil {
-		return nil, error_gate.AUTH_UNAUTHORIZED
-	}
 	var actions []string
 	for _, role := range rolesOf(claims) {
 		actions = append(actions, p.grants[role]...)
 	}
-	sess.Action = actions
+	sess, ok := ctx.SessionStore.CreateSession(id, p.name, p.duration, "", actions, map[string]any{"ck_id": id})
+	if !ok || sess == nil {
+		return nil, error_gate.AUTH_UNAUTHORIZED
+	}
 	sess.PrivateData["access_token_hash"] = tokenHash(access)
 	return sess, nil
 }

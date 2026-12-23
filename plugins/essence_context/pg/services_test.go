@@ -17,7 +17,7 @@ type memStore struct {
 }
 
 func (m *memStore) LoadSession(uuid.UUID) (*share.Session, bool) { return nil, false }
-func (m *memStore) CreateSession(string, string, time.Duration, map[string]any) (*share.Session, bool) {
+func (m *memStore) CreateSession(string, string, time.Duration, string, []string, map[string]any) (*share.Session, bool) {
 	return nil, false
 }
 func (m *memStore) SaveSession(sess *share.Session) bool {

@@ -174,7 +174,7 @@ func saveSession(store plugin.SessionStore, id, provider string, d time.Duration
 	if data == nil {
 		data = map[string]any{}
 	}
-	sess, _ := store.CreateSession(id, provider, d, data)
+	sess, _ := store.CreateSession(id, provider, d, "", nil, data)
 	store.SaveSession(sess)
 	return sess
 }

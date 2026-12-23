@@ -88,8 +88,8 @@ func (s *SessionStore) LoadSession(context *plugin.Context) error {
 						continue
 					}
 					if utils.ValidSession(idCookie, sess[1], s.SecretCookie) {
-						isCookie = true
-						session, _ = s.SessionStore.LoadSession(idCookie)
+						session, ok = s.SessionStore.LoadSession(idCookie)
+						isCookie = ok
 						break
 					}
 				}
@@ -107,9 +107,9 @@ func (s *SessionStore) LoadSession(context *plugin.Context) error {
 			sess := strings.Split(str, ".")
 			if idParam, err := uuid.Parse(sess[0]); err == nil {
 				if utils.ValidSession(idParam, sess[1], s.SecretParam) &&
-					(!isCookie || session.SessionId == idParam) {
-					isParam = true
-					session, _ = s.SessionStore.LoadSession(idParam)
+					(!isCookie || session != nil && session.SessionId != idParam) {
+					session, ok = s.SessionStore.LoadSession(idParam)
+					isParam = ok
 				}
 			}
 		}
@@ -119,9 +119,9 @@ func (s *SessionStore) LoadSession(context *plugin.Context) error {
 			sess := strings.Split(header, ".")
 			if idParam, err := uuid.Parse(sess[0]); err == nil {
 				if utils.ValidSession(idParam, sess[1], s.SecretParam) &&
-					(!isCookie || session.SessionId == idParam) {
-					isParam = true
-					session, _ = s.SessionStore.LoadSession(idParam)
+					(!isCookie || !isParam || session != nil && session.SessionId != idParam) {
+					session, ok = s.SessionStore.LoadSession(idParam)
+					isParam = ok
 					break
 				}
 			}

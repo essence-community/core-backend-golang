@@ -137,7 +137,7 @@ func (c *ContextOnlinePlugin) initModifyWith(data *utils.ValueMap, context *plug
 		res = assessDeniedRes()
 		return
 	}
-	queryStr, _ := data.GetString("cc_query")
+	queryStr, _ := data.GetString("cv_modify")
 	context.Query.SetBody(queryStr)
 	context.Query.SetIsModifyMacro(true)
 	if context.Action == plugin.AuthAction || context.Action == plugin.UnknownAction {

@@ -9,7 +9,7 @@ import (
 
 type SessionStore interface {
 	LoadSession(sessionId uuid.UUID) (*share.Session, bool)
-	CreateSession(id string, provider string, duration time.Duration, data map[string]any) (*share.Session, bool)
+	CreateSession(id string, provider string, duration time.Duration, login string, action []string, data map[string]any) (*share.Session, bool)
 	SaveSession(*share.Session) bool
 	DeleteSession(sessionId uuid.UUID) bool
 	IsExpire(sessionId uuid.UUID) bool
