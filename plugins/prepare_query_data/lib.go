@@ -18,8 +18,15 @@ var Plugin = plugin.NewNullInitDataPlugin("prepare_query", NewPlugin)
 
 type DataPlugin struct {
 	plugin.DataPlugin
-	name  string
-	param *share.Config
+	name         string
+	param        *share.Config
+	jsonField    string
+	fetchPath    string
+	offsetPath   string
+	filterPath   string
+	orderPath    string
+	enableModify bool
+	queryModify  string
 }
 
 var (
@@ -126,31 +133,49 @@ func isNotExist(param *utils.ValueMap, keys []string, key string) bool {
 	}
 }
 
+func (d *DataPlugin) applyModify(context *plugin.Context) {
+	query := context.Query
+	conn := query.GetConnection()
+	if !d.enableModify || d.queryModify != context.QueryName || conn == nil {
+		return
+	}
+	switch (*conn).GetType() {
+	case db.PostgresType:
+		query.HandleMacro(regexp.MustCompile(`[\s\S]*`), "select "+query.GetBody()+"(:sess_ck_id, :sess_session, :json) as result`")
+		return
+	case db.OracleType:
+		query.HandleMacro(regexp.MustCompile(`[\s\S]*`), "begin\n"+
+			":result := "+query.GetBody()+"(:sess_ck_id, :sess_session, :json);\n"+
+			"end;")
+		return
+	}
+}
+
 // AfterInitQueryPerform implements plugin.DataPlugin.
 func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.ProcessError {
 	plugin.DebugRequest(context, d.Name(), "AfterInitQueryPerform")
 	logger := context.Logger.With(zap.String("data_plugin", d.name))
 	param := utils.NewValueMapDisabledFormattedWithAnyData(context.Params)
-	json, ok := param.GetValueMap(share.JSON_PARAM)
+	json, ok := param.GetValueMap(d.jsonField)
 	if !ok {
 		logger.Log(share.TraceLevel, "Not found json param")
 		json = utils.NewValueMap()
 	}
 
-	if val, ok := json.GetInt("filter.jn_fetch"); ok {
+	if val, ok := json.GetInt(d.fetchPath); ok {
 		logger.Log(share.TraceLevel, "Fetch", zap.Int("value", val))
 		context.Query.HandleMacro(MATCH_FETCH, strconv.Itoa(val))
 	} else {
 		context.Query.HandleMacro(MATCH_FETCH, "1000")
 	}
-	if val, ok := json.GetInt("filter.jn_offset"); ok {
+	if val, ok := json.GetInt(d.offsetPath); ok {
 		logger.Log(share.TraceLevel, "Offset", zap.Int("value", val))
 		context.Query.HandleMacro(MATCH_OFFSET, strconv.Itoa(val))
 	} else {
 		context.Query.HandleMacro(MATCH_OFFSET, "0")
 	}
 	filter := ""
-	if arr, ok := json.GetValueMapArray("filter.jl_filter"); ok {
+	if arr, ok := json.GetValueMapArray(d.filterPath); ok {
 		logger.Log(share.TraceLevel, "Filter param", zap.Any("filter", arr))
 		ind := 0
 		for _, conf := range arr {
@@ -306,7 +331,7 @@ func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.Proces
 	context.Query.HandleMacro(MATCH_FILTER, filter)
 
 	sort := ""
-	if arr, ok := json.GetValueMapArray("filter.jl_sort"); ok {
+	if arr, ok := json.GetValueMapArray(d.orderPath); ok {
 		logger.Log(share.TraceLevel, "Sort param", zap.Any("sort", arr))
 		ind := 0
 		for _, conf := range arr {
@@ -349,14 +374,51 @@ func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.Proces
 		}
 	}
 
+	d.applyModify(context)
+
 	return nil
 }
 
 func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
+	jsonField := share.JSON_PARAM
+	if val, ok := param.GetString("jsonField"); ok && len(strings.TrimSpace(val)) > 0 {
+		jsonField = val
+	}
+	fetchPath := "filter.jn_fetch"
+	if val, ok := param.GetString("fetchPath"); ok && len(strings.TrimSpace(val)) > 0 {
+		fetchPath = val
+	}
+	offsetPath := "filter.jn_offset"
+	if val, ok := param.GetString("offsetPath"); ok && len(strings.TrimSpace(val)) > 0 {
+		offsetPath = val
+	}
+	filterPath := "filter.jl_filter"
+	if val, ok := param.GetString("filterPath"); ok && len(strings.TrimSpace(val)) > 0 {
+		filterPath = val
+	}
+	orderPath := "filter.jl_sort"
+	if val, ok := param.GetString("orderPath"); ok && len(strings.TrimSpace(val)) > 0 {
+		orderPath = val
+	}
+	enableModify := true
+	if val, ok := param.GetBool("enableModify"); ok {
+		enableModify = val
+	}
+	queryModify := "MODIFY"
+	if val, ok := param.GetString("queryModify"); ok && len(strings.TrimSpace(val)) > 0 {
+		queryModify = strings.ToUpper(val)
+	}
 	pl := DataPlugin{
-		DataPlugin: plugin.NewNullDataPlugin(name, param),
-		name:       name,
-		param:      param,
+		DataPlugin:   plugin.NewNullDataPlugin(name, param),
+		name:         name,
+		param:        param,
+		jsonField:    jsonField,
+		fetchPath:    fetchPath,
+		offsetPath:   offsetPath,
+		filterPath:   filterPath,
+		orderPath:    orderPath,
+		enableModify: enableModify,
+		queryModify:  queryModify,
 	}
 	return &pl, nil
 }
