@@ -20,6 +20,7 @@ type ProviderPlugin struct {
 	param      *share.Config
 	dataSource db.DataSource
 	timeout    time.Duration
+	core       bool
 }
 
 // InitContext implements plugin.ProviderPlugin.
@@ -30,6 +31,12 @@ func (p *ProviderPlugin) InitContext(context *plugin.Context) share.ProcessError
 		return share.NewProcessError(500, err.Error())
 	}
 	context.Query.SetConnection(&conn)
+	if p.core {
+		if err := p.initTempTableSession(context, conn); err != nil {
+			conn.Release()
+			return err
+		}
+	}
 	return nil
 }
 
@@ -104,12 +111,14 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin,
 		return nil, err
 	}
 	timeout, _ := param.GetString("timeout")
+	core, _ := param.GetBool("core")
 	pl := ProviderPlugin{
 		ProviderPlugin: plugin.NewNullProviderPlugin(name, param),
 		name:           name,
 		param:          param,
 		dataSource:     dataSource,
 		timeout:        utils.ParseDuration(timeout, DEFAULT_TIMEOUT),
+		core:           core,
 	}
 	return &pl, nil
 }

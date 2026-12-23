@@ -7,7 +7,7 @@ import (
 
 func TestParamsInfo(t *testing.T) {
 	info := Plugin.ParamsInfo()
-	for _, key := range []string{"db", "timeout"} {
+	for _, key := range []string{"db", "timeout", "core"} {
 		item, ok := info[key]
 		if !ok {
 			t.Fatalf("нет ключа %s", key)
@@ -16,7 +16,7 @@ func TestParamsInfo(t *testing.T) {
 			t.Fatalf("пустое описание %s", key)
 		}
 	}
-	if len(info) != 2 {
+	if len(info) != 3 {
 		t.Fatalf("ключей %d", len(info))
 	}
 

@@ -147,6 +147,18 @@ func (i *InMemoryStore) LoadUsers(provider string) (res []map[string]any, ok boo
 	return
 }
 
+// LoadAllUsers возвращает данные всех пользователей хранилища.
+func (i *InMemoryStore) LoadAllUsers() (res []map[string]any, ok bool) {
+	i.RLock()
+	defer i.RUnlock()
+	ok = true
+	res = make([]map[string]any, 0, len(i.users))
+	for _, val := range i.users {
+		res = append(res, val.Data)
+	}
+	return
+}
+
 // ListUsers возвращает пользователей хранилища с идентификатором, провайдером и логином.
 func (i *InMemoryStore) ListUsers() []map[string]any {
 	i.RLock()

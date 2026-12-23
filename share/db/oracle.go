@@ -9,8 +9,11 @@ import (
 	"strings"
 	"time"
 
-	_ "github.com/sijms/go-ora/v2"
+	go_ora "github.com/sijms/go-ora/v2"
 )
+
+// oracleOutSize — размер буфера OUT STRING, как maxSize в Node OracleDB.
+const oracleOutSize = 65000
 
 type Oracle struct {
 	db           *sql.DB
@@ -41,6 +44,7 @@ type oracleSettings struct {
 
 type queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }
 
 func oracleSettingsFrom(param *share.Config) (oracleSettings, error) {
@@ -343,6 +347,13 @@ func streamQuery(ctx context.Context, q queryer, query Query, timeout time.Durat
 }
 
 func queryArray(ctx context.Context, q queryer, query Query, schema *string) ([]map[string]any, error) {
+	if len(*query.GetOutput()) > 0 {
+		row, err := execOracleOutput(ctx, q, query, schema)
+		if err != nil {
+			return nil, err
+		}
+		return []map[string]any{row}, nil
+	}
 	rows, err := queryRows(ctx, q, query, schema)
 	if err != nil {
 		return nil, err
@@ -357,6 +368,35 @@ func queryArray(ctx context.Context, q queryer, query Query, schema *string) ([]
 		res = append(res, val)
 	}
 	return res, rows.Err()
+}
+
+// execOracleOutput выполняет PL/SQL с выходными параметрами и возвращает их как строку результата.
+func execOracleOutput(ctx context.Context, q queryer, query Query, schema *string) (map[string]any, error) {
+	if schema != nil {
+		if err := applyOracleSchema(ctx, q, *schema); err != nil {
+			return nil, err
+		}
+	}
+	args := make([]any, 0, len(*query.GetInput())+len(*query.GetOutput()))
+	for key, val := range *query.GetInput() {
+		args = append(args, sql.Named(key, val))
+	}
+	dest := make(map[string]*string, len(*query.GetOutput()))
+	for key := range *query.GetOutput() {
+		val := ""
+		dest[key] = &val
+		args = append(args, sql.Named(key, go_ora.Out{Dest: dest[key], Size: oracleOutSize}))
+	}
+	traceQuery(query.GetBody(), query.GetInput())
+	if _, err := q.ExecContext(ctx, query.GetBody(), args...); err != nil {
+		return nil, err
+	}
+	row := make(map[string]any, len(dest))
+	for key, val := range dest {
+		row[key] = *val
+		(*query.GetOutput())[key] = *val
+	}
+	return row, nil
 }
 
 func queryRows(ctx context.Context, q queryer, query Query, schema *string) (*sql.Rows, error) {

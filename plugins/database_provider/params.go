@@ -20,4 +20,5 @@ var pluginParams = plugin.ParamsInfo{
 		},
 	},
 	"timeout": {Name: "Таймаут", Type: plugin.ParamString},
+	"core":    {Name: "Инициализация согласно проекту Core", Type: plugin.ParamBoolean, Default: false},
 }

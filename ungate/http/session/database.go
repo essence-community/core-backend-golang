@@ -219,7 +219,7 @@ FROM ` + i.cacheTable + ` t where t.ck_id = :id
 		}
 	}
 
-	return v, false
+	return v, ok
 }
 
 // LoadSession implements plugin.SessionStore.
@@ -378,6 +378,47 @@ FROM ` + i.userTable + ` t where t.ck_d_provider = :provider
 					arr = append(arr, v)
 				} else {
 					logSessionError("load users", err)
+				}
+			}
+		}
+	}
+	return
+}
+
+// LoadAllUsers возвращает данные всех пользователей хранилища.
+func (i *DataBaseStore) LoadAllUsers() (arr []map[string]any, ok bool) {
+	ok = true
+	arr = make([]map[string]any, 0)
+	query := db.NewQuery(`
+-- SELECT user
+SELECT t.cct_data as data
+FROM ` + i.userTable + ` t
+	`)
+	res, err := i.dataSource.HandleResultWithQuery(context.Background(), query, db.OptionHandler{IsStream: false})
+	if err != nil {
+		logSessionError("load all users", err)
+		return arr, false
+	}
+	for val := range res.Result {
+		if obj, okk := val["data"]; okk {
+			switch value := obj.(type) {
+			case map[string]any:
+				arr = append(arr, value)
+			case string:
+				var v map[string]any
+				err = json.Unmarshal([]byte(value), &v)
+				if err == nil {
+					arr = append(arr, v)
+				} else {
+					logSessionError("load all users", err)
+				}
+			case []byte:
+				var v map[string]any
+				err = json.Unmarshal(value, &v)
+				if err == nil {
+					arr = append(arr, v)
+				} else {
+					logSessionError("load all users", err)
 				}
 			}
 		}
