@@ -58,6 +58,11 @@
 - **WHEN** загружен класс, который читает `db.dataSource`
 - **THEN** описание содержит вложенное поле `db` с ключом `dataSource`
 
+#### Scenario: Провайдер database
+
+- **WHEN** загружен класс `database`
+- **THEN** описание содержит `db.dataSource`, `timeout` и `core`
+
 #### Scenario: Ключ Node, который класс не читает
 
 - **WHEN** у Node-класса есть поле строки подключения, а Go-класс читает только `db.dataSource`
