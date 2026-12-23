@@ -19,3 +19,17 @@ func TestParamsInfo(t *testing.T) {
 		t.Fatalf("ключей %d", len(info))
 	}
 }
+
+func TestNewPluginNilParam(t *testing.T) {
+	pl, err := NewPlugin("prepare_query", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := pl.(*DataPlugin)
+	if !ok {
+		t.Fatal("type")
+	}
+	if got.jsonField == "" || got.fetchPath == "" {
+		t.Fatalf("defaults %+v", got)
+	}
+}

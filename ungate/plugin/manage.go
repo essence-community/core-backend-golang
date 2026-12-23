@@ -50,6 +50,15 @@ func NewPluginManager() PluginManager {
 	}
 }
 
+// pluginParam возвращает parameter плагина или пустой конфиг, если блока нет.
+func pluginParam(conf *share.Config) *share.Config {
+	param, ok := conf.GetConfig("parameter")
+	if !ok || param == nil {
+		return share.NewConfig()
+	}
+	return param
+}
+
 // register кладёт загруженный плагин в карту своего типа.
 // Вызывается под Lock из Init. Неизвестный тип — ошибка.
 func (c *PluginManager) register(p splugin.PluginInit) error {
@@ -163,7 +172,7 @@ func (c *PluginManager) GetContextPlugin(name string) (splugin.ContextPlugin, er
 				}
 				if namePlugin, ok := conf.GetString("plugin"); ok {
 					if plugin, ok := c.contextPlugins[namePlugin]; ok {
-						param, _ := conf.GetConfig("parameter")
+						param := pluginParam(conf)
 						p, err := plugin.InitContextPlugin(name, param)
 						if err != nil {
 							return nil, err
@@ -203,7 +212,7 @@ func (c *PluginManager) GetDataPlugin(name string, contextName string, providerN
 				}
 				if namePlugin, ok := conf.GetString("plugin"); ok {
 					if plugin, ok := c.dataPlugins[namePlugin]; ok {
-						param, _ := conf.GetConfig("parameter")
+						param := pluginParam(conf)
 						p, err := plugin.InitDataPlugin(name, param)
 						if err != nil {
 							return nil, err
@@ -241,7 +250,7 @@ func (c *PluginManager) GetProviderPlugin(name string, contextName string) (*Plu
 				}
 				if namePlugin, ok := conf.GetString("plugin"); ok {
 					if plugin, ok := c.providerPlugins[namePlugin]; ok {
-						param, _ := conf.GetConfig("parameter")
+						param := pluginParam(conf)
 						p, err := plugin.InitProviderPlugin(name, param)
 						if err != nil {
 							return nil, err
@@ -258,7 +267,7 @@ func (c *PluginManager) GetProviderPlugin(name string, contextName string) (*Plu
 						return &pl, nil
 					}
 					if plugin, ok := c.authProviderPlugins[namePlugin]; ok {
-						param, _ := conf.GetConfig("parameter")
+						param := pluginParam(conf)
 						p, err := plugin.InitAuthProviderPlugin(name, param)
 						if err != nil {
 							return nil, err
@@ -368,11 +377,8 @@ func (c *PluginManager) ReloadEssenceCaches() {
 				continue
 			}
 			pluginName, _ := conf.GetString("plugin")
-			param, _ := conf.GetConfig("parameter")
-			on := false
-			if param != nil {
-				on, _ = param.GetBool("enableCache")
-			}
+			param := pluginParam(conf)
+			on, _ := param.GetBool("enableCache")
 			if pluginName == "essence" && on {
 				cached[name] = true
 			}
@@ -445,7 +451,7 @@ func (c *PluginManager) startEvents() {
 			zap.L().Error("event plugin not found", zap.String("name", name), zap.String("plugin", pluginName))
 			return
 		}
-		param, _ := conf.GetConfig("parameter")
+		param := pluginParam(conf)
 		p, err := pl.InitEventPlugin(name, param)
 		if err != nil {
 			zap.L().Error("init event plugin", zap.String("name", name), zap.Error(err))
@@ -466,7 +472,7 @@ func (c *PluginManager) startSchedulers() {
 			zap.L().Error("scheduler plugin not found", zap.String("name", name), zap.String("plugin", pluginName))
 			return
 		}
-		param, _ := conf.GetConfig("parameter")
+		param := pluginParam(conf)
 		p, err := pl.InitSchedulerPlugin(name, param)
 		if err != nil {
 			zap.L().Error("init scheduler plugin", zap.String("name", name), zap.Error(err))

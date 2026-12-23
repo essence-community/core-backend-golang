@@ -380,6 +380,9 @@ func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.Proces
 }
 
 func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
+	if param == nil {
+		param = share.NewConfig()
+	}
 	jsonField := share.JSON_PARAM
 	if val, ok := param.GetString("jsonField"); ok && len(strings.TrimSpace(val)) > 0 {
 		jsonField = val

@@ -346,3 +346,34 @@ func TestDropContextAndReload(t *testing.T) {
 		t.Fatalf("reload all %d", ctx.reloads)
 	}
 }
+
+func TestGetDataPluginWithoutParameter(t *testing.T) {
+	if err := share.GetConfig().LoadYamlString(`
+plugin:
+  data:
+    - name: preparequery
+      plugin: prepare_query
+      provider: meta
+`); err != nil {
+		t.Fatal(err)
+	}
+	m := NewPluginManager()
+	var got *share.Config
+	init := splugin.NewNullInitDataPlugin("prepare_query", func(name string, param *share.Config) (splugin.DataPlugin, error) {
+		if param == nil {
+			t.Fatal("nil param")
+		}
+		got = param
+		return splugin.NewNullDataPlugin(name, param), nil
+	})
+	if err := m.register(init); err != nil {
+		t.Fatal(err)
+	}
+	p, err := m.GetDataPlugin("preparequery", "essence", "meta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p == nil || got == nil {
+		t.Fatal("plugin")
+	}
+}
