@@ -22,6 +22,7 @@ type Oracle struct {
 }
 
 type OracleConnection struct {
+	db           *sql.DB
 	conn         *sql.Conn
 	tx           *sql.Tx
 	schema       *string
@@ -140,6 +141,7 @@ func (o *Oracle) GetConnection() (Connection, error) {
 		}
 	}
 	return &OracleConnection{
+		db:           o.db,
 		conn:         conn,
 		dbType:       o.dbType,
 		schema:       o.schema,
@@ -149,13 +151,21 @@ func (o *Oracle) GetConnection() (Connection, error) {
 }
 
 func (o *Oracle) HandleResultWithQuery(ctx context.Context, query Query, option OptionHandler) (*ResultConnection, error) {
-	return streamQuery(ctx, o.db, query, o.queryTimeout, o.schema)
+	res, err := streamQuery(ctx, o.db, query, o.queryTimeout, o.schema)
+	if !isORA04061(err) {
+		return res, err
+	}
+	return o.retryStream(ctx, query, option)
 }
 
 func (o *Oracle) HandleArrayWithQuery(ctx context.Context, query Query, option OptionHandler) ([]map[string]any, error) {
 	ctx, cancel := withQueryTimeout(ctx, o.queryTimeout)
 	defer cancel()
-	return queryArray(ctx, o.db, query, o.schema)
+	arr, err := queryArray(ctx, o.db, query, o.schema)
+	if !isORA04061(err) {
+		return arr, err
+	}
+	return o.retryArray(ctx, query, option)
 }
 
 func (o *Oracle) HandleSingleWithQuery(ctx context.Context, query Query, option OptionHandler) (map[string]any, bool, error) {
@@ -215,13 +225,91 @@ func (c *OracleConnection) queryer() queryer {
 }
 
 func (c *OracleConnection) HandleResultWithQuery(ctx context.Context, query Query, option OptionHandler) (*ResultConnection, error) {
+	res, err := streamQuery(ctx, c.queryer(), query, c.queryTimeout, c.schema)
+	if !isORA04061(err) {
+		return res, err
+	}
+	if err = c.reconnect(); err != nil {
+		return res, err
+	}
 	return streamQuery(ctx, c.queryer(), query, c.queryTimeout, c.schema)
 }
 
 func (c *OracleConnection) HandleArrayWithQuery(ctx context.Context, query Query, option OptionHandler) ([]map[string]any, error) {
 	ctx, cancel := withQueryTimeout(ctx, c.queryTimeout)
 	defer cancel()
+	arr, err := queryArray(ctx, c.queryer(), query, c.schema)
+	if !isORA04061(err) {
+		return arr, err
+	}
+	if err = c.reconnect(); err != nil {
+		return nil, err
+	}
 	return queryArray(ctx, c.queryer(), query, c.schema)
+}
+
+// isORA04061 проверяет ошибку сброса состояния пакета Oracle.
+func isORA04061(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "ORA-04061")
+}
+
+// reconnect закрывает текущую сессию и берёт новое соединение из пула.
+func (c *OracleConnection) reconnect() error {
+	if c.tx != nil {
+		_ = c.tx.Rollback()
+		c.tx = nil
+	}
+	if c.conn != nil {
+		_ = c.conn.Close()
+		c.conn = nil
+	}
+	conn, err := c.db.Conn(context.Background())
+	if err != nil {
+		return err
+	}
+	if c.schema != nil {
+		if err = applyOracleSchema(context.Background(), conn, *c.schema); err != nil {
+			conn.Close()
+			return err
+		}
+	}
+	c.conn = conn
+	return nil
+}
+
+// retryArray повторяет запрос массива на новом соединении после ORA-04061.
+func (o *Oracle) retryArray(ctx context.Context, query Query, option OptionHandler) ([]map[string]any, error) {
+	conn, err := o.GetConnection()
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Release()
+	return conn.HandleArrayWithQuery(ctx, query, option)
+}
+
+// retryStream повторяет потоковый запрос на новом соединении после ORA-04061.
+func (o *Oracle) retryStream(ctx context.Context, query Query, option OptionHandler) (*ResultConnection, error) {
+	conn, err := o.GetConnection()
+	if err != nil {
+		res := NewResultConnection()
+		close(res.Result)
+		return res, err
+	}
+	res, err := conn.HandleResultWithQuery(ctx, query, option)
+	if err != nil {
+		conn.Release()
+		return res, err
+	}
+	out := NewResultConnection()
+	out.Metadata = res.Metadata
+	go func() {
+		defer conn.Release()
+		defer close(out.Result)
+		for val := range res.Result {
+			out.Result <- val
+		}
+	}()
+	return out, nil
 }
 
 func (c *OracleConnection) HandleSingleWithQuery(ctx context.Context, query Query, option OptionHandler) (map[string]any, bool, error) {

@@ -1,6 +1,7 @@
 package db
 
 import (
+	"fmt"
 	"share"
 	"testing"
 	"time"
@@ -70,6 +71,18 @@ func TestOracleSettings(t *testing.T) {
 	empty := share.NewConfig()
 	if _, err = oracleSettingsFrom(empty); err == nil {
 		t.Fatal("empty connectString")
+	}
+}
+
+func TestIsORA04061(t *testing.T) {
+	if isORA04061(nil) {
+		t.Fatal("nil")
+	}
+	if isORA04061(fmt.Errorf("ORA-00942")) {
+		t.Fatal("other ora")
+	}
+	if !isORA04061(fmt.Errorf("ORA-04061: existing state of package has been discarded")) {
+		t.Fatal("04061")
 	}
 }
 
