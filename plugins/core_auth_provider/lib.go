@@ -422,6 +422,62 @@ func (p *ProviderPlugin) ProcessAuth(context *plugin.Context) (*share.Session, s
 	return p.openSession(context, row)
 }
 
+// ProcessSingle implements plugin.ProviderPlugin.
+func (p *ProviderPlugin) ProcessSingle(ctx *plugin.Context) (res *share.Result, e share.ProcessError) {
+	plugin.DebugRequest(ctx, p.Name(), "ProcessSingle")
+	var (
+		r   *db.ResultConnection
+		err error
+	)
+	ctx.Logger.Log(share.TraceLevel, "Run ProcessSingle Query", zap.Any("query", ctx.Query))
+	if conn := ctx.Query.GetConnection(); conn != nil {
+		r, err = (*conn).HandleResultWithQuery(ctx.Ctx, ctx.Query, db.OptionHandler{IsStream: false})
+	} else {
+		r, err = p.dataSource.HandleResultWithQuery(ctx.Ctx, ctx.Query, db.OptionHandler{IsStream: false})
+	}
+
+	if err != nil {
+		return nil, share.NewProcessError(500, err.Error())
+	}
+	res = share.NewResult()
+	go func() {
+		for val := range r.Result {
+			res.Result <- val
+		}
+		close(res.Result)
+	}()
+	res.Metadata = r.Metadata
+	return res, nil
+}
+
+// ProcessStream implements plugin.ProviderPlugin.
+func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (res *share.Result, e share.ProcessError) {
+	plugin.DebugRequest(context, p.Name(), "ProcessStream")
+	var (
+		r   *db.ResultConnection
+		err error
+	)
+	context.Logger.Log(share.TraceLevel, "Run ProcessStream Query", zap.Any("query", context.Query))
+	if conn := context.Query.GetConnection(); conn != nil {
+		r, err = (*conn).HandleResultWithQuery(context.Ctx, context.Query, db.OptionHandler{IsStream: true})
+	} else {
+		r, err = p.dataSource.HandleResultWithQuery(context.Ctx, context.Query, db.OptionHandler{IsStream: true})
+	}
+
+	if err != nil {
+		return nil, share.NewProcessError(500, err.Error())
+	}
+	res = share.NewResult()
+	go func() {
+		for val := range r.Result {
+			res.Result <- val
+		}
+		close(res.Result)
+	}()
+	res.Metadata = r.Metadata
+	return res, nil
+}
+
 func (p *ProviderPlugin) AfterSessionInit(context *plugin.Context) error {
 	plugin.DebugRequest(context, p.Name(), "AfterSessionInit")
 	if context.Session != nil || p.oracle() {

@@ -19,7 +19,7 @@ type ProviderPlugin struct {
 	name       string
 	param      *share.Config
 	dataSource db.DataSource
-	timeout    time.Duration
+	timeout    *time.Duration
 	core       bool
 }
 
@@ -44,11 +44,18 @@ func (p *ProviderPlugin) InitContext(context *plugin.Context) share.ProcessError
 func (p *ProviderPlugin) ProcessSingle(ctx *plugin.Context) (res *share.Result, e share.ProcessError) {
 	plugin.DebugRequest(ctx, p.Name(), "ProcessSingle")
 	var (
-		r   *db.ResultConnection
-		err error
+		r          *db.ResultConnection
+		err        error
+		ctxtimeout context.Context
+		cancel     context.CancelFunc
 	)
 	ctx.Logger.Log(share.TraceLevel, "Run ProcessSingle Query", zap.Any("query", ctx.Query))
-	ctxtimeout, cancel := context.WithTimeout(context.Background(), p.timeout)
+	if p.timeout != nil {
+		ctxtimeout, cancel = context.WithTimeout(context.Background(), *p.timeout)
+	} else {
+		ctxtimeout = context.Background()
+		cancel = func() {}
+	}
 	if conn := ctx.Query.GetConnection(); conn != nil {
 		r, err = (*conn).HandleResultWithQuery(ctxtimeout, ctx.Query, db.OptionHandler{IsStream: false})
 	} else {
@@ -102,6 +109,7 @@ func (p *ProviderPlugin) ProcessStream(context *plugin.Context) (res *share.Resu
 var DEFAULT_TIMEOUT time.Duration = time.Minute * 30
 
 func NewProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin, error) {
+	var timeoutlink *time.Duration
 	ds, ok := param.GetString("db.dataSource")
 	if !ok {
 		return nil, fmt.Errorf("Not found db.dataSource provider %s", name)
@@ -110,14 +118,18 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin,
 	if err != nil {
 		return nil, err
 	}
-	timeout, _ := param.GetString("timeout")
+	timeout, ok := param.GetString("timeout")
+	if ok {
+		val := utils.ParseDuration(timeout, DEFAULT_TIMEOUT)
+		timeoutlink = &val
+	}
 	core, _ := param.GetBool("core")
 	pl := ProviderPlugin{
 		ProviderPlugin: plugin.NewNullProviderPlugin(name, param),
 		name:           name,
 		param:          param,
 		dataSource:     dataSource,
-		timeout:        utils.ParseDuration(timeout, DEFAULT_TIMEOUT),
+		timeout:        timeoutlink,
 		core:           core,
 	}
 	return &pl, nil
