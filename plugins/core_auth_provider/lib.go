@@ -10,8 +10,12 @@ import (
 	"share/error_gate"
 	"share/plugin"
 	"share/utils"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 // userQuery — тот же текст, что QUERY в CoreAuthPg.ts.
@@ -51,7 +55,60 @@ const oracleActions = "select ur.ck_user, dra.ck_d_action from t_user_role ur\n"
 	"  join t_d_role dr on dr.ck_id = ur.ck_d_role\n" +
 	"  join t_d_role_action dra on dra.ck_d_role = dr.ck_id"
 
-var Plugin = plugin.NewNullInitAuthProviderPlugin("core_auth_pg", NewProviderPlugin)
+// roleUserQuery — роли и действия для кэша role_user, как в CoreAuthPg.initTemp.
+const roleUserQuery = "select\n" +
+	"    tr.cv_name as role,\n" +
+	"    jsonb_agg(tra.ck_action)::text as ca_action\n" +
+	"from\n" +
+	"    s_at.t_role tr\n" +
+	"join s_at.t_role_action tra\n" +
+	"on\n" +
+	"    tr.ck_id = tra.ck_role\n" +
+	"group by\n" +
+	"    tr.cv_name\n"
+
+// pgUsersQuery — каталог пользователей CoreAuthPg.initTemp.
+const pgUsersQuery = "select jsonb_build_object('ck_id', case when tae.ck_id is null then u.ck_id::varchar else tae.ck_account_ext end,\n" +
+	"                   'cv_login', u.cv_login,\n" +
+	"                   'cv_name', u.cv_name,\n" +
+	"                   'cv_surname', u.cv_surname,\n" +
+	"                   'cv_patronymic', u.cv_patronymic,\n" +
+	"                   'cv_email', u.cv_email,\n" +
+	"                   'ck_provider_ext', tae.ck_provider,\n" +
+	"                   'cv_timezone', u.cv_timezone) || coalesce(info.attr, '{}'::jsonb) as json\n" +
+	"  from s_at.t_account u\n" +
+	"  left join s_at.t_account_ext tae\n" +
+	"    on tae.ck_account_int = u.ck_id\n" +
+	"  left join (select a.ck_id,\n" +
+	"                jsonb_object_agg(a.ck_d_info, pkg_json_account.f_decode_attr(ainf.cv_value, a.cr_type)) as attr\n" +
+	"          from (select ac.ck_id, inf.ck_id as ck_d_info, inf.cr_type\n" +
+	"                  from s_at.t_account ac, s_at.t_d_info inf) a\n" +
+	"          left join s_at.t_account_info ainf\n" +
+	"            on a.ck_d_info = ainf.ck_d_info and a.ck_id = ainf.ck_account\n" +
+	"          where ainf.cv_value is not null\n" +
+	"         group by a.ck_id) as info\n" +
+	"    on u.ck_id = info.ck_id\n" +
+	"    where u.cl_deleted = 0\n"
+
+// pgActionsQuery — действия пользователей CoreAuthPg.initTemp.
+const pgActionsQuery = "select distinct case when tae.ck_id is null then t.ck_account::varchar else tae.ck_account_ext end as ck_account, t.ck_action from (\n" +
+	" select ur.ck_account, dra.ck_action\n" +
+	"  from t_account_role ur\n" +
+	"  join t_role_action dra on ur.ck_role = dra.ck_role\n" +
+	" union all\n" +
+	" select ta.ck_account, ta.ck_action from t_account_action ta \n" +
+	") as t" +
+	"  join s_at.t_account ta\n" +
+	"    on ta.ck_id = t.ck_account\n" +
+	"  left join s_at.t_account_ext tae\n" +
+	"    on tae.ck_account_int = t.ck_account\n" +
+	"    where ta.cl_deleted = 0\n"
+
+var Plugin = plugin.NewNullInitAuthProviderPlugin("core_auth", NewProviderPlugin)
+
+var listenEvents = db.Listen
+
+const reloadWait = 5 * time.Second
 
 type ProviderPlugin struct {
 	plugin.AuthProviderPlugin
@@ -60,6 +117,11 @@ type ProviderPlugin struct {
 	dataSource db.DataSource
 	guest      string
 	duration   time.Duration
+	store      plugin.SessionStore
+	listen     db.Listener
+	reload     *time.Timer
+	mu         sync.Mutex
+	closed     bool
 }
 
 func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlugin, error) {
@@ -94,7 +156,15 @@ func (p *ProviderPlugin) oracle() bool {
 
 func (p *ProviderPlugin) InitSessionStore(store plugin.SessionStore) error {
 	plugin.DebugPlugin(p.Name(), "InitSessionStore")
+	p.mu.Lock()
+	p.store = store
+	p.closed = false
+	p.mu.Unlock()
 	if !p.oracle() {
+		if err := p.reloadCache(); err != nil {
+			return err
+		}
+		p.startListen()
 		return nil
 	}
 	users, err := p.dataSource.HandleArrayWithQuery(context.Background(), db.NewQuery(oracleUsers), db.NewOptionHandler())
@@ -116,6 +186,214 @@ func (p *ProviderPlugin) InitSessionStore(store plugin.SessionStore) error {
 		login, _ := row["cv_login"].(string)
 		if !store.SaveUser(id, p.name, login, row) {
 			return fmt.Errorf("save user %s", id)
+		}
+	}
+	return nil
+}
+
+// reloadCache перечитывает role_user и каталог пользователей Postgres.
+func (p *ProviderPlugin) reloadCache() error {
+	p.mu.Lock()
+	store := p.store
+	p.mu.Unlock()
+	if store == nil {
+		return fmt.Errorf("auth lookup failed")
+	}
+	if err := p.saveRoleUser(store); err != nil {
+		return err
+	}
+	return p.cacheUsers(store)
+}
+
+// startListen подписывает Postgres на events и перечитывает кэш по таблицам учёток.
+func (p *ProviderPlugin) startListen() {
+	if p.dataSource == nil || p.dataSource.GetType() != db.PostgresType {
+		return
+	}
+	if _, ok := p.dataSource.(*db.Postgres); !ok {
+		return
+	}
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		return
+	}
+	if p.listen != nil {
+		_ = p.listen.Close()
+		p.listen = nil
+	}
+	p.mu.Unlock()
+	l, err := listenEvents(p.dataSource, "events", p.onNotify, p.onListenError)
+	if err != nil {
+		zap.L().Error("core auth listen", zap.String("name", p.name), zap.Error(err))
+		time.AfterFunc(reloadWait, p.startListen)
+		return
+	}
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		_ = l.Close()
+		return
+	}
+	p.listen = l
+	p.mu.Unlock()
+}
+
+// onNotify ставит отложенную перезагрузку кэша, если изменилась таблица учёток.
+func (p *ProviderPlugin) onNotify(payload string) {
+	if !watchTable(payload) {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return
+	}
+	if p.reload != nil {
+		p.reload.Stop()
+	}
+	p.reload = time.AfterFunc(reloadWait, func() {
+		if err := p.reloadCache(); err != nil {
+			zap.L().Error("core auth reload", zap.String("name", p.name), zap.Error(err))
+		}
+	})
+}
+
+// onListenError переподключает LISTEN после обрыва.
+func (p *ProviderPlugin) onListenError(err error) {
+	zap.L().Error("core auth listen", zap.String("name", p.name), zap.Error(err))
+	time.AfterFunc(reloadWait, p.startListen)
+}
+
+// Destroy закрывает LISTEN и отложенную перезагрузку.
+func (p *ProviderPlugin) Destroy() error {
+	p.mu.Lock()
+	p.closed = true
+	if p.reload != nil {
+		p.reload.Stop()
+		p.reload = nil
+	}
+	l := p.listen
+	p.listen = nil
+	p.mu.Unlock()
+	if l != nil {
+		return l.Close()
+	}
+	return nil
+}
+
+// watchTable истинно, если payload events меняет учётки, роли или действия.
+func watchTable(payload string) bool {
+	var msg struct {
+		Table string `json:"table"`
+	}
+	if json.Unmarshal([]byte(payload), &msg) != nil {
+		return false
+	}
+	table := strings.ToLower(msg.Table)
+	return strings.HasSuffix(table, "t_account") ||
+		strings.HasSuffix(table, "t_account_role") ||
+		strings.HasSuffix(table, "t_account_info") ||
+		strings.HasSuffix(table, "t_role_action")
+}
+
+// saveRoleUser пишет в кэш role_user карту имя роли → список действий.
+func (p *ProviderPlugin) saveRoleUser(store plugin.SessionStore) error {
+	if p.dataSource == nil {
+		return fmt.Errorf("auth lookup failed")
+	}
+	rows, err := p.dataSource.HandleArrayWithQuery(context.Background(), db.NewQuery(roleUserQuery), db.NewOptionHandler())
+	if err != nil {
+		return err
+	}
+	data := map[string]any{}
+	for _, row := range rows {
+		role := strings.TrimSpace(fmt.Sprint(row["role"]))
+		if role == "" || role == "<nil>" {
+			continue
+		}
+		data[role] = parseRoleActions(row["ca_action"])
+	}
+	if !store.SaveCache("role_user", data) {
+		return fmt.Errorf("save role_user")
+	}
+	return nil
+}
+
+// cacheUsers кладёт в хранилище пользователей Postgres, как CoreAuthPg.initTemp.
+func (p *ProviderPlugin) cacheUsers(store plugin.SessionStore) error {
+	rows, err := p.dataSource.HandleArrayWithQuery(context.Background(), db.NewQuery(pgUsersQuery), db.NewOptionHandler())
+	if err != nil {
+		return err
+	}
+	users := map[string]map[string]any{}
+	for _, row := range rows {
+		user := jsonObject(row["json"])
+		id := strings.TrimSpace(fmt.Sprint(user["ck_id"]))
+		if id == "" || id == "<nil>" {
+			continue
+		}
+		user["ca_actions"] = []any{}
+		user["type_auth_provider"] = "COREAUTHPG"
+		users[id] = user
+	}
+	actions, err := p.dataSource.HandleArrayWithQuery(context.Background(), db.NewQuery(pgActionsQuery), db.NewOptionHandler())
+	if err != nil {
+		return err
+	}
+	for _, row := range actions {
+		id := strings.TrimSpace(fmt.Sprint(row["ck_account"]))
+		user := users[id]
+		if user == nil {
+			continue
+		}
+		user["ca_actions"] = append(user["ca_actions"].([]any), actionInt(row["ck_action"]))
+	}
+	for id, user := range users {
+		provider := p.name
+		if ext := strings.TrimSpace(fmt.Sprint(user["ck_provider_ext"])); ext != "" && ext != "<nil>" {
+			provider = ext
+		}
+		delete(user, "ck_provider_ext")
+		login, _ := user["cv_login"].(string)
+		if !store.SaveUser(id, provider, login, user) {
+			return fmt.Errorf("save user %s", id)
+		}
+	}
+	return nil
+}
+
+// actionInt приводит действие к числу, как parseInt в CoreAuthPg.
+func actionInt(v any) any {
+	switch t := v.(type) {
+	case int:
+		return t
+	case int64:
+		return int(t)
+	case float64:
+		return int(t)
+	case string:
+		if n, err := strconv.Atoi(t); err == nil {
+			return n
+		}
+	}
+	return v
+}
+
+// parseRoleActions разбирает jsonb_agg действий роли.
+func parseRoleActions(v any) []any {
+	switch t := v.(type) {
+	case []any:
+		return t
+	case string:
+		var arr []any
+		if json.Unmarshal([]byte(t), &arr) == nil {
+			return arr
+		}
+	case []byte:
+		var arr []any
+		if json.Unmarshal(t, &arr) == nil {
+			return arr
 		}
 	}
 	return nil

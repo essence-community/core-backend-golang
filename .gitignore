@@ -9,3 +9,7 @@ DATE_BUILD
 .claude
 .agents
 application.local.yaml
+assets/js/node_modules
+share/script/js/lodash.js
+share/script/js/moment.js
+share/script/js/uuid.js

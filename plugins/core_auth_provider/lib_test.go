@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"os"
 	"share"
 	"share/db"
@@ -22,7 +23,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestInitRequiresDataSource(t *testing.T) {
-	pl, err := NewProviderPlugin("core_auth_pg", share.NewConfig())
+	pl, err := NewProviderPlugin("core_auth", share.NewConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +72,7 @@ func TestProcessAuth(t *testing.T) {
 		t.Fatalf("empty sess %v err %v created %d", sess, err, store.n)
 	}
 
-	bare, e := NewProviderPlugin("core_auth_pg", share.NewConfig())
+	bare, e := NewProviderPlugin("core_auth", share.NewConfig())
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -81,7 +82,7 @@ func TestProcessAuth(t *testing.T) {
 	ds.row = map[string]any{"ck_id": "u3", "json": map[string]any{"ca_actions": []any{"x"}}}
 	ctx = newCtx(store)
 	sess, err = auth.ProcessAuth(&ctx)
-	if err != nil || sess.Duration != 30*time.Minute {
+	if err != nil || sess.Duration != 60*time.Minute {
 		t.Fatalf("default duration %v err %v", sess, err)
 	}
 }
@@ -145,7 +146,7 @@ func pluginWith(store *memStore, ds *fakeDS, duration string) *ProviderPlugin {
 	if duration != "" {
 		cfg.Set("sessionDuration", duration)
 	}
-	pl, err := NewProviderPlugin("core_auth_pg", cfg)
+	pl, err := NewProviderPlugin("core_auth", cfg)
 	if err != nil {
 		panic(err)
 	}
@@ -216,9 +217,44 @@ func TestOracle(t *testing.T) {
 	}
 }
 
+func TestWatchTable(t *testing.T) {
+	if !watchTable(`{"table":"s_at.t_account"}`) || !watchTable(`{"table":"T_ROLE_ACTION"}`) {
+		t.Fatal("expected watch")
+	}
+	if watchTable(`{"table":"t_user"}`) || watchTable(`not-json`) {
+		t.Fatal("unexpected watch")
+	}
+}
+
+func TestRoleUserCache(t *testing.T) {
+	store := &memStore{}
+	ds := &fakeDS{arrays: [][]map[string]any{
+		{{"role": "Администратор", "ca_action": `[514,10]`}},
+		{{"json": map[string]any{"ck_id": "u1", "cv_login": "ann", "ck_provider_ext": "keycloak_auth"}}},
+		{{"ck_account": "u1", "ck_action": "514"}},
+	}}
+	pl := pluginWith(store, ds, "")
+	if err := pl.InitSessionStore(store); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := store.cache["role_user"]["Администратор"].([]any)
+	if !ok || len(got) != 2 || fmt.Sprint(got[0]) != "514" {
+		t.Fatalf("cache %#v", store.cache)
+	}
+	if len(store.users) != 1 || store.users[0]["cv_login"] != "ann" || store.users[0]["ck_provider_ext"] != nil {
+		t.Fatalf("users %#v", store.users)
+	}
+	acts, _ := store.users[0]["ca_actions"].([]any)
+	if len(acts) != 1 || acts[0] != 514 || store.providers[0] != "keycloak_auth" {
+		t.Fatalf("actions %#v provider %v", store.users[0]["ca_actions"], store.providers)
+	}
+}
+
 type memStore struct {
-	n     int
-	users []map[string]any
+	n         int
+	users     []map[string]any
+	providers []string
+	cache     map[string]map[string]any
 }
 
 func (m *memStore) CreateSession(id string, provider string, duration time.Duration, login string, action []string, data map[string]any) (*share.Session, bool) {
@@ -238,16 +274,26 @@ func (m *memStore) SaveSession(*share.Session) bool              { return true }
 func (m *memStore) DeleteSession(uuid.UUID) bool                 { return true }
 func (m *memStore) IsExpire(uuid.UUID) bool                      { return false }
 func (m *memStore) IsExpires([]uuid.UUID) uuid.UUIDs             { return nil }
-func (m *memStore) SaveUser(_ string, _ string, _ string, data map[string]any) bool {
+func (m *memStore) SaveUser(_ string, provider string, _ string, data map[string]any) bool {
 	m.users = append(m.users, data)
+	m.providers = append(m.providers, provider)
 	return true
 }
 func (m *memStore) DeleteUser(string, string) bool                 { return true }
 func (m *memStore) LoadUser(string, string) (map[string]any, bool) { return nil, false }
 func (m *memStore) LoadUsers(string) ([]map[string]any, bool)      { return nil, false }
-func (m *memStore) SaveCache(string, map[string]any) bool          { return true }
-func (m *memStore) DeleteCache(string) bool                        { return true }
-func (m *memStore) LoadCache(string) (map[string]any, bool)        { return nil, false }
+func (m *memStore) SaveCache(id string, data map[string]any) bool {
+	if m.cache == nil {
+		m.cache = map[string]map[string]any{}
+	}
+	m.cache[id] = data
+	return true
+}
+func (m *memStore) DeleteCache(string) bool { return true }
+func (m *memStore) LoadCache(id string) (map[string]any, bool) {
+	v, ok := m.cache[id]
+	return v, ok
+}
 
 type fakeDS struct {
 	row    map[string]any

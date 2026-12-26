@@ -35,9 +35,11 @@ TABLES = (
 PLUGIN_MAP = {
     "admingate": "admin_gate",
     "admin_gate": "admin_gate",
-    "coreauthpg": "core_auth_pg",
-    "coreauthoracle": "core_auth_pg",
-    "core_auth_pg": "core_auth_pg",
+    "coreauthpg": "core_auth",
+    "coreauthoracle": "core_auth",
+    "core_auth_pg": "core_auth",
+    "core_auth_pg_auth_provider": "core_auth",
+    "core_auth": "core_auth",
     "postgresqldb": "database",
     "oracledb": "database",
     "database": "database",
@@ -66,14 +68,18 @@ PLUGIN_MAP = {
     "mock_auth": "mock_auth",
     "adauth": "ad_auth",
     "ad_auth": "ad_auth",
+    "ad_auth_auth_provider": "ad_auth",
     "pkoauth": "pko_auth",
     "pko_auth": "pko_auth",
     "keycloakauth": "keycloak_auth",
     "keycloak_auth": "keycloak_auth",
-    "tokenbearerauth": "token_bearer_auth",
-    "token_bearer_auth": "token_bearer_auth",
-    "authcrmws": "auth_crm_ws",
-    "auth_crm_ws": "auth_crm_ws",
+    "tokenbearerauth": "keycloak_auth",
+    "token_bearer_auth": "keycloak_auth",
+    "token_bearer_auth_auth_provider": "keycloak_auth",
+    "authcrmws": "crm_ws_auth",
+    "auth_crm_ws": "crm_ws_auth",
+    "auth_crm_ws_auth_provider": "crm_ws_auth",
+    "crm_ws_auth": "crm_ws_auth",
     "redis": "redis",
     "proxytransparent": "proxy_transparent",
     "proxy_transparent": "proxy_transparent",
@@ -106,14 +112,30 @@ PLUGIN_MAP = {
     "uspo_integration": "uspo_integration",
     "essencereportintegration": "essence_report_integration",
     "essence_report_integration": "essence_report_integration",
-    "pqaddeddefaultpaginationandfilter": "pq_default_pagination",
-    "pq_default_pagination": "pq_default_pagination",
+    "pqaddeddefaultpaginationandfilter": "default_pagination",
+    "pq_default_pagination": "default_pagination",
+    "pq_default_pagination_data": "default_pagination",
+    "default_pagination": "default_pagination",
     "mock": "mock",
+}
+
+# Node хранит sessionDuration в минутах; эти плагины читают длительность Go.
+DURATION_PLUGINS = {
+    "core_auth",
+    "keycloak_auth",
+    "ad_auth",
+    "pko_auth",
+}
+
+TOKEN_BEARER_PLUGINS = {
+    "tokenbearerauth",
+    "token_bearer_auth",
+    "token_bearer_auth_auth_provider",
 }
 
 DB_PLUGINS = {
     "database",
-    "core_auth_pg",
+    "core_auth",
     "pko_auth",
     "essence",
     "integration_context",
@@ -344,6 +366,8 @@ class DataSources:
             item["maxPool"] = spec["maxPool"]
         if spec.get("minPool") is not None:
             item["minPool"] = spec["minPool"]
+        if spec.get("queryTimeout") not in (None, ""):
+            item["queryTimeout"] = spec["queryTimeout"]
         self.items.append(item)
         return name
 
@@ -371,6 +395,9 @@ def merge_pool(current: dict[str, Any], spec: dict[str, Any]) -> None:
     if spec.get("minPool") is not None:
         prev = current.get("minPool")
         current["minPool"] = int(spec["minPool"]) if prev is None else min(int(prev), int(spec["minPool"]))
+    if spec.get("queryTimeout") not in (None, ""):
+        prev = current.get("queryTimeout")
+        current["queryTimeout"] = spec["queryTimeout"] if prev is None else max(int(prev), int(spec["queryTimeout"]))
 
 
 def unique_name(hint: str, used: set[str]) -> str:
@@ -398,6 +425,7 @@ def parse_connect(connect: str, params: dict[str, Any], oracle: bool) -> dict[st
         "schema": "" if schema is None else str(schema),
         "maxPool": params.get("poolMax", params.get("maxPool")),
         "minPool": params.get("poolMin", params.get("minPool")),
+        "queryTimeout": params.get("queryTimeout"),
     }
     match = CONNECT_RE.match(connect.strip())
     if oracle or (match and match.group("scheme").lower() == "oracle"):
@@ -531,6 +559,81 @@ def convert_mock_auth(params: dict[str, Any]) -> dict[str, Any]:
     return cleaned
 
 
+def minutes_duration(value: Any) -> Any:
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, (int, float)):
+        return f"{int(value)}m" if float(value) == int(value) else f"{value}m"
+    if isinstance(value, str) and re.fullmatch(r"\d+(\.\d+)?", value.strip()):
+        return value.strip() + "m"
+    return value
+
+
+def pair_map(value: Any) -> dict[str, str] | None:
+    if isinstance(value, dict):
+        return {str(key): "" if item is None else str(item) for key, item in value.items()}
+    if not isinstance(value, list):
+        return None
+    out: dict[str, str] = {}
+    for row in value:
+        if isinstance(row, dict) and row.get("key") not in (None, ""):
+            item = row.get("value")
+            out[str(row["key"])] = "" if item is None else str(item)
+    return out
+
+
+def convert_rest_transform(params: dict[str, Any]) -> dict[str, Any]:
+    params = dict(params)
+    for key, encrypt in (("extraParam", "extraParamEncrypt"), ("extraHeaderIn", "extraHeaderInEncrypt")):
+        if key not in params and encrypt not in params:
+            continue
+        merged: dict[str, str] = {}
+        for src in (key, encrypt):
+            mapped = pair_map(params.get(src))
+            if mapped:
+                merged.update(mapped)
+        params[key] = merged
+        params.pop(encrypt, None)
+    headers = params.get("defaultIncludeHeader")
+    if isinstance(headers, list):
+        names = []
+        for row in headers:
+            if isinstance(row, dict) and row.get("key"):
+                names.append(str(row["key"]))
+            elif isinstance(row, str) and row:
+                names.append(row)
+        params["defaultIncludeHeader"] = ",".join(names)
+    return params
+
+
+def convert_redis(params: dict[str, Any]) -> dict[str, Any]:
+    if params.get("url") or not params.get("host"):
+        return params
+    params = dict(params)
+    params["url"] = f"redis://{params['host']}:{params.get('port') or 6379}"
+    return params
+
+
+def convert_user_info_map(params: dict[str, Any]) -> dict[str, Any]:
+    rows = params.get("mapKeyCloakUserInfo")
+    if not isinstance(rows, list):
+        return params
+    out = []
+    for row in rows:
+        if not isinstance(row, dict):
+            out.append(row)
+            continue
+        item = dict(row)
+        if "inKey" not in item and "in" in item:
+            item["inKey"] = item.pop("in")
+        if "outKey" not in item and "out" in item:
+            item["outKey"] = item.pop("out")
+        out.append(item)
+    params = dict(params)
+    params["mapKeyCloakUserInfo"] = out
+    return params
+
+
 def convert_parameter(
     raw: Any,
     plugin_name: str,
@@ -544,6 +647,16 @@ def convert_parameter(
         params["users"] = convert_users(params["users"])
     if plugin_name == "essence" and "disableCache" in params:
         params["enableCache"] = not as_bool(params.pop("disableCache"))
+    if plugin_name == "keycloak_auth":
+        params = convert_user_info_map(params)
+    if plugin_name == "rest_transform_proxy":
+        params = convert_rest_transform(params)
+    if plugin_name == "redis":
+        params = convert_redis(params)
+    if str(raw_plugin).lower() in TOKEN_BEARER_PLUGINS:
+        params["isTokenBearer"] = True
+    if plugin_name in DURATION_PLUGINS and "sessionDuration" in params:
+        params["sessionDuration"] = minutes_duration(params["sessionDuration"])
     if plugin_name in DB_PLUGINS or params.get("connectString"):
         params = extract_db(params, plugin_name, raw_plugin, sources)
     return params

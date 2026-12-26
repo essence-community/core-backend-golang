@@ -28,8 +28,12 @@ help: ## Show this help message
 	@echo "Available commands:"
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
+.PHONY: pack-js
+pack-js: ## Download latest parser libraries and pack them for embed
+	sh scripts/pack_js.sh
+
 .PHONY: install
-install: ## Install Go dependencies
+install: pack-js ## Install Go dependencies
 	@for dir in $(MODULES); do \
 		echo "  >  $$dir"; \
 		go mod download -C $$dir; \
@@ -47,7 +51,7 @@ run: build ## Run the application locally
 	$(BIN_DIR)/$(APP_NAME) -c $(CONFIG)
 
 .PHONY: build
-build: ## Build ungate and plugin binaries
+build: pack-js ## Build ungate and plugin binaries
 	@mkdir -p $(PLUGIN_DIR)
 	go build -C ungate -o ../$(BIN_DIR)/$(APP_NAME) .
 	@set -e; for dir in plugins/*/; do \
@@ -57,7 +61,7 @@ build: ## Build ungate and plugin binaries
 	done
 
 .PHONY: build_debug
-build_debug: ## Build ungate and plugins with debug flags for VS Code/dlv
+build_debug: pack-js ## Build ungate and plugins with debug flags for VS Code/dlv
 	@mkdir -p $(PLUGIN_DIR)
 	go build -C ungate -gcflags='all=-N -l' -o ../$(BIN_DIR)/$(APP_NAME) .
 	@set -e; for dir in plugins/*/; do \
@@ -74,21 +78,21 @@ clean: ## Clean build artifacts
 	rm -rf $(BIN_DIR) coverage.out coverage.html
 
 .PHONY: test
-test: ## Run tests
+test: pack-js ## Run tests
 	@for dir in $(MODULES); do \
 		echo "  >  $$dir"; \
 		go test -C $$dir ./...; \
 	done
 
 .PHONY: test-coverage
-test-coverage: ## Run tests with coverage
+test-coverage: pack-js ## Run tests with coverage
 	@for dir in $(MODULES); do \
 		echo "  >  $$dir"; \
 		go test -C $$dir -cover ./...; \
 	done
 
 .PHONY: test-coverage-html
-test-coverage-html: ## Run tests with HTML coverage report
+test-coverage-html: pack-js ## Run tests with HTML coverage report
 	@mkdir -p $(BIN_DIR)
 	go test -C share -coverprofile=../coverage.out ./...
 	go tool cover -html=coverage.out -o coverage.html

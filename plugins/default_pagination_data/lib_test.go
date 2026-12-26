@@ -16,7 +16,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestPaginationSQL(t *testing.T) {
-	pl, err := NewPlugin("pq_default_pagination", share.NewConfig())
+	pl, err := NewPlugin("default_pagination", share.NewConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestPaginationSQL(t *testing.T) {
 }
 
 func TestPaginationEmpty(t *testing.T) {
-	pl, _ := NewPlugin("pq_default_pagination", share.NewConfig())
+	pl, _ := NewPlugin("default_pagination", share.NewConfig())
 	ctx := plugin.NewContext()
 	ctx.Action = plugin.StreamAction
 	ctx.Query.SetBody("")
@@ -56,7 +56,7 @@ func TestPaginationEmpty(t *testing.T) {
 }
 
 func TestPaginationNotSQL(t *testing.T) {
-	pl, _ := NewPlugin("pq_default_pagination", share.NewConfig())
+	pl, _ := NewPlugin("default_pagination", share.NewConfig())
 	ctx := plugin.NewContext()
 	ctx.Action = plugin.SingleAction
 	ctx.Query.SetBody("select 1")

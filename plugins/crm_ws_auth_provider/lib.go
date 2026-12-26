@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var Plugin = plugin.NewNullInitAuthProviderPlugin("auth_crm_ws", NewProviderPlugin)
+var Plugin = plugin.NewNullInitAuthProviderPlugin("crm_ws_auth", NewProviderPlugin)
 
 type ProviderPlugin struct {
 	plugin.AuthProviderPlugin

@@ -30,7 +30,7 @@ func TestCrm(t *testing.T) {
 	cfg.Set("nsiGateUrl", "http://nsi")
 	cfg.Set("audit", "1")
 	cfg.Set("system", "7")
-	pl, err := NewProviderPlugin("auth_crm_ws", cfg)
+	pl, err := NewProviderPlugin("crm_ws_auth", cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

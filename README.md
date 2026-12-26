@@ -8,7 +8,7 @@ HTTP-шлюз `ungate` на Go. Плагины собираются как `.so`
 - Конфиг YAML с наложением env `UNGATE_`, `UNGATE_CONFIG_PATH` и флага `-c`
 - Источники Postgres и Oracle
 - Сессии, уведомления по WebSocket, кластер по gRPC
-- JS-выражения query через QuickJS (`share/script`)
+- JS-выражения query через QuickJS (`share/script`): `lodash`, `moment`, `QS`, `YAML`, `isEmpty`, `util`, `Buffer`, `UUID`
 - Логи `go.uber.org/zap`, уровень `server.loggerLevel`: `trace`, `debug`, `info`, `warn`, `error`
 
 ## Структура
@@ -19,7 +19,8 @@ core-backend-go/
 ├── ungate/                # точка входа, HTTP, загрузка плагинов, кластер
 ├── plugins/               # модули плагинов, каждый со своим go.mod
 ├── example/application.yaml
-├── scripts/               # перевод старых конфигов Node.js в application.yaml
+├── assets/js/             # package.json библиотек для share/script
+├── scripts/               # перевод конфигов Node.js и упаковка JS-библиотек
 ├── Dockerfile
 ├── Makefile
 └── go.work
@@ -30,6 +31,7 @@ core-backend-go/
 ## Требования
 
 - Go 1.26.10 или новее
+- Node.js и npm: `make pack-js` скачивает последние `lodash`, `moment`, `qs`, `js-yaml` и `uuid` и кладёт их в embed `share/script`
 - C-компилятор: плагины собираются с `CGO_ENABLED=1` и `-buildmode=plugin`
 - `ungate` и плагины собираются одним тулчейном
 - Postgres и Oracle — по конфигу источников
@@ -42,7 +44,7 @@ make build
 make run
 ```
 
-`make build` кладёт `bin/ungate` и `bin/plugin/<папка>.so`. `make run` запускает бинарник с `example/application.yaml`. Другой конфиг:
+`make install`, `make build` и `make test` сначала вызывают `make pack-js`. `make build` кладёт `bin/ungate` и `bin/plugin/<папка>.so`. `make run` запускает бинарник с `example/application.yaml`. Другой конфиг:
 
 ```bash
 bin/ungate -c /path/to/application.yaml
@@ -75,7 +77,7 @@ docker run --rm -p 8080:8080 \
 
 Рабочий пример: `example/application.yaml`. Ключи плагина без префиксов `cv`/`cn`/`cl`.
 
-Старые конфиги Node.js (`t_context`, `t_providers`, `t_plugins`, `t_events`, `t_schedulers`, `t_servers`, плюс TOML/JSON) переводятся скриптами. Одинаковые подключения БД сводятся в один datasource.
+Старые конфиги Node.js (`t_context`, `t_providers`, `t_plugins`, `t_events`, `t_schedulers`, `t_servers`, плюс TOML/JSON) переводятся скриптами. Одинаковые подключения БД сводятся в один datasource. `CoreAuthPG` и `CoreAuthOracle` становятся `core_auth`, `TokenBearerAuth` — `keycloak_auth` с `isTokenBearer`, `AuthCrmWs` — `crm_ws_auth`, `PqAddedDefaultPaginationAndFilter` — `default_pagination`.
 
 ```bash
 python3 scripts/node_config_to_application.py /path/to/config -o application.yaml
@@ -100,14 +102,13 @@ Python: PyYAML, для TOML ещё `tomli`. Node.js: `js-yaml`.
 | `rest_transform_proxy_provider` | `rest_transform_proxy` | Provider |
 | `grpc_transform_proxy_provider` | `grpc_transform_proxy` | Provider |
 | `mock_auth_provider` | `mock_auth` | AuthProvider |
-| `core_auth_pg_auth_provider` | `core_auth_pg` | AuthProvider |
-| `ad_auth_auth_provider` | `ad_auth` | AuthProvider |
+| `core_auth_provider` | `core_auth` | AuthProvider |
+| `ad_auth_provider` | `ad_auth` | AuthProvider |
 | `pko_auth_auth_provider` | `pko_auth` | AuthProvider |
 | `keycloak_auth_auth_provider` | `keycloak_auth` | AuthProvider |
-| `token_bearer_auth_auth_provider` | `token_bearer_auth` | AuthProvider |
-| `auth_crm_ws_auth_provider` | `auth_crm_ws` | AuthProvider |
+| `crm_ws_auth_provider` | `crm_ws_auth` | AuthProvider |
 | `prepare_query_data` | `prepare_query` | Data |
-| `pq_default_pagination_data` | `pq_default_pagination` | Data |
+| `default_pagination_data` | `default_pagination` | Data |
 | `json_row_column_extractor_data` | `json_row_column_extractor` | Data |
 | `encoder_data` | `encoder` | Data |
 | `grid_to_excel_data` | `grid_to_excel` | Data |
@@ -125,7 +126,7 @@ Python: PyYAML, для TOML ещё `tomli`. Node.js: `js-yaml`.
 | `check_essence_update_event` | `check_essence_update` | Event |
 | `reload_provider_scheduler` | `reload_provider` | Scheduler |
 
-Новый плагин — модуль в `plugins/`, `replace share => ../../share`, строка в `go.work`. Папка оканчивается на суффикс типа: `_auth_provider`, `_provider`, `_context`, `_event`, `_data`, `_scheduler`. После создания модуля в `Dockerfile` добавить копирование `go.mod` и `go.sum`:
+Новый плагин — модуль в `plugins/`, `replace share => ../../share`, строка в `go.work`. Папка оканчивается на суффикс типа, если его ещё нет: `_provider`, `_context`, `_event`, `_data`, `_scheduler`. У AuthProvider суффикс `_provider` или `_auth_provider`. После создания модуля в `Dockerfile` добавить копирование `go.mod` и `go.sum`:
 
 ```
 COPY plugins/uspo_integration_data/go.mod plugins/uspo_integration_data/go.sum ./plugins/uspo_integration_data/

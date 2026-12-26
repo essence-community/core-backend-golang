@@ -80,7 +80,7 @@ func (p *ProviderPlugin) run(ctx *plugin.Context) (*share.Result, share.ProcessE
 	for k, v := range *ctx.Query.GetInput() {
 		globals[k] = v
 	}
-	val, err := script.Eval(ctx.Query.GetBody(), globals)
+	val, err := script.Eval(ctx.Ctx, ctx.Query.GetBody(), globals)
 	if err != nil {
 		return nil, share.NewProcessError(400, err.Error())
 	}
@@ -99,7 +99,7 @@ func (p *ProviderPlugin) run(ctx *plugin.Context) (*share.Result, share.ProcessE
 	rows := rowsOf(res)
 	globals["rows"] = rows
 	if expr, _ := obj["resultParse"].(string); expr != "" {
-		parsed, err := script.Eval(expr, globals)
+		parsed, err := script.Eval(ctx.Ctx, expr, globals)
 		if err != nil {
 			return nil, share.NewProcessError(400, err.Error())
 		}
@@ -109,7 +109,7 @@ func (p *ProviderPlugin) run(ctx *plugin.Context) (*share.Result, share.ProcessE
 		next := make([]any, 0, len(rows))
 		for _, row := range rows {
 			globals["row"] = row
-			parsed, err := script.Eval(expr, globals)
+			parsed, err := script.Eval(ctx.Ctx, expr, globals)
 			if err != nil {
 				return nil, share.NewProcessError(400, err.Error())
 			}

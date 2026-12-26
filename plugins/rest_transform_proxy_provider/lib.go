@@ -68,18 +68,90 @@ func (p *ProviderPlugin) run(ctx *plugin.Context) (*share.Result, share.ProcessE
 	for k, v := range *ctx.Query.GetInput() {
 		globals[k] = v
 	}
-	val, err := script.Eval(body, globals)
+	n := &nested{cache: map[string]any{}}
+	globals["callRequest"] = func(cfg map[string]any, name string) (any, error) {
+		return p.child(ctx, n, globals, cfg, name)
+	}
+	val, err := script.Eval(ctx.Ctx, body, globals)
+	if n.stop != nil {
+		return n.stop, nil
+	}
+	if n.err != nil {
+		return nil, n.err
+	}
 	if err != nil {
 		return nil, share.NewProcessError(101, err.Error())
 	}
 	cfg, _ := val.(map[string]any)
+	res, _, errCall := p.exec(ctx, cfg, globals, n)
+	if n.stop != nil {
+		return n.stop, nil
+	}
+	if n.err != nil {
+		return nil, n.err
+	}
+	return res, errCall
+}
+
+// nested хранит кэш имён и обрыв вложенного callRequest.
+type nested struct {
+	cache map[string]any
+	err   share.ProcessError
+	stop  *share.Result
+}
+
+// child выполняет вложенный вызов и при том же имени возвращает сохранённый ответ.
+func (p *ProviderPlugin) child(ctx *plugin.Context, n *nested, globals map[string]any, cfg map[string]any, name string) (any, error) {
+	if name != "" {
+		if v, ok := n.cache[name]; ok {
+			return v, nil
+		}
+	}
+	saved := clone(globals)
+	defer restore(globals, saved)
+	res, stop, err := p.exec(ctx, cfg, globals, n)
+	if err != nil {
+		n.err = err
+		return nil, err
+	}
+	if stop {
+		if res != nil {
+			n.stop = res
+		}
+		return nil, fmt.Errorf("break")
+	}
+	rows := collect(res)
+	if name != "" {
+		n.cache[name] = rows
+	}
+	return rows, nil
+}
+
+// exec выполняет один вызов. stop истинен, если breakExecute или breakResult оборвали цепочку.
+func (p *ProviderPlugin) exec(ctx *plugin.Context, cfg map[string]any, globals map[string]any, n *nested) (*share.Result, bool, share.ProcessError) {
+	for _, key := range []string{"breakExecute", "breakExecuteAsync"} {
+		expr, _ := cfg[key].(string)
+		if expr == "" {
+			continue
+		}
+		stop, err := script.Eval(ctx.Ctx, expr, globals)
+		if n.stop != nil || n.err != nil {
+			return nil, true, n.err
+		}
+		if err != nil {
+			return nil, false, share.NewProcessError(400, err.Error())
+		}
+		if truthy(stop) {
+			return share.NewArrayResultWithData(rowsOf(stop)), true, nil
+		}
+	}
 	rawURL, _ := cfg["url"].(string)
 	if rawURL == "" {
 		rawURL = p.gate + "/" + ctx.QueryName
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return nil, share.NewProcessError(101, err.Error())
+		return nil, false, share.NewProcessError(101, err.Error())
 	}
 	q := u.Query()
 	for k, v := range p.extraQ {
@@ -113,7 +185,7 @@ func (p *ProviderPlugin) run(ctx *plugin.Context) (*share.Result, share.ProcessE
 	}
 	req, err := http.NewRequest(method, u.String(), rbody)
 	if err != nil {
-		return nil, error_gate.AUTH_CALL_REMOTE
+		return nil, false, error_gate.AUTH_CALL_REMOTE
 	}
 	if headers, ok := cfg["headers"].(map[string]any); ok {
 		for k, v := range headers {
@@ -133,24 +205,24 @@ func (p *ProviderPlugin) run(ctx *plugin.Context) (*share.Result, share.ProcessE
 	}
 	resp, err := p.http.Do(req)
 	if err != nil {
-		return nil, error_gate.AUTH_CALL_REMOTE
+		return nil, false, error_gate.AUTH_CALL_REMOTE
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusForbidden {
-		return nil, error_gate.REQUIRED_AUTH
-	}
-	if resp.StatusCode >= 400 {
-		return nil, error_gate.AUTH_CALL_REMOTE
-	}
 	raw, _ := io.ReadAll(resp.Body)
 	if truthy(cfg["proxyResult"]) {
+		for k, vals := range resp.Header {
+			if strings.EqualFold(k, "Date") || strings.EqualFold(k, "Host") {
+				continue
+			}
+			ctx.ResponseHeaders[k] = vals
+		}
 		ctx.ResponseCode = resp.StatusCode
 		out := share.NewResultWithCode(share.Break)
 		go func() {
 			out.Result <- raw
 			close(out.Result)
 		}()
-		return out, nil
+		return out, true, nil
 	}
 	var parsed any
 	if json.Unmarshal(raw, &parsed) != nil {
@@ -159,25 +231,102 @@ func (p *ProviderPlugin) run(ctx *plugin.Context) (*share.Result, share.ProcessE
 	if path, _ := cfg["resultPath"].(string); path != "" {
 		parsed = walk(parsed, path)
 	}
-	rows := rowsOf(parsed)
+	result := parsed
+	rows := rowsOf(result)
 	globals["rows"] = rows
-	if expr, _ := cfg["resultParse"].(string); expr != "" {
-		next, err := script.Eval(expr, globals)
-		if err != nil {
-			return nil, share.NewProcessError(400, err.Error())
-		}
-		rows = rowsOf(next)
+	globals["jt_result"] = result
+	globals["jt_response_status"] = resp.StatusCode
+	headers := make(map[string]string, len(resp.Header))
+	for k := range resp.Header {
+		headers[k] = resp.Header.Get(k)
 	}
-	if expr, _ := cfg["breakResult"].(string); expr != "" {
-		stop, err := script.Eval(expr, globals)
+	globals["jt_response_headers"] = headers
+	for _, key := range []string{"breakResultAsync", "breakResult"} {
+		expr, _ := cfg[key].(string)
+		if expr == "" {
+			continue
+		}
+		stop, err := script.Eval(ctx.Ctx, expr, globals)
+		if n.stop != nil || n.err != nil {
+			return nil, true, n.err
+		}
 		if err != nil {
-			return nil, share.NewProcessError(400, err.Error())
+			return nil, false, share.NewProcessError(400, err.Error())
 		}
 		if truthy(stop) {
-			return share.NewArrayResultWithData(rows), nil
+			return share.NewArrayResultWithData(rows), true, nil
 		}
 	}
-	return share.NewArrayResultWithData(rows), nil
+	for _, key := range []string{"resultParseAsync", "resultParse"} {
+		expr, _ := cfg[key].(string)
+		if expr == "" {
+			continue
+		}
+		next, err := script.Eval(ctx.Ctx, expr, globals)
+		if n.stop != nil || n.err != nil {
+			return nil, true, n.err
+		}
+		if err != nil {
+			return nil, false, share.NewProcessError(400, err.Error())
+		}
+		result = next
+		rows = rowsOf(next)
+		globals["rows"] = rows
+		globals["jt_result"] = result
+	}
+	for _, key := range []string{"resultRowParseAsync", "resultRowParse"} {
+		expr, _ := cfg[key].(string)
+		if expr == "" {
+			continue
+		}
+		if arr, ok := result.([]any); ok {
+			next := make([]any, len(arr))
+			for i, row := range arr {
+				globals["jt_result_row"] = row
+				globals["jt_result_row_index"] = i
+				parsedRow, err := script.Eval(ctx.Ctx, expr, globals)
+				if n.stop != nil || n.err != nil {
+					return nil, true, n.err
+				}
+				if err != nil {
+					return nil, false, share.NewProcessError(400, err.Error())
+				}
+				next[i] = parsedRow
+			}
+			result = next
+			rows = next
+		}
+	}
+
+	return share.NewArrayResultWithData(rows), false, nil
+}
+
+// collect читает все строки результата.
+func collect(res *share.Result) []any {
+	var rows []any
+	for v := range res.Result {
+		rows = append(rows, v)
+	}
+	return rows
+}
+
+// clone копирует глобальные переменные выражения.
+func clone(globals map[string]any) map[string]any {
+	saved := make(map[string]any, len(globals))
+	for k, v := range globals {
+		saved[k] = v
+	}
+	return saved
+}
+
+// restore возвращает глобальные переменные после вложенного вызова.
+func restore(globals, saved map[string]any) {
+	for k := range globals {
+		delete(globals, k)
+	}
+	for k, v := range saved {
+		globals[k] = v
+	}
 }
 
 func strMap(param *share.Config, key string) map[string]string {

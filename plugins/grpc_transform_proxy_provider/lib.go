@@ -104,7 +104,7 @@ func (p *ProviderPlugin) run(ctx *plugin.Context) (*share.Result, share.ProcessE
 	for k, v := range *ctx.Query.GetInput() {
 		globals[k] = v
 	}
-	val, err := script.Eval(body, globals)
+	val, err := script.Eval(ctx.Ctx, body, globals)
 	if err != nil {
 		return nil, share.NewProcessError(101, err.Error())
 	}
@@ -120,7 +120,7 @@ func (p *ProviderPlugin) run(ctx *plugin.Context) (*share.Result, share.ProcessE
 		return nil, share.NewProcessError(101, "method not found")
 	}
 	if expr, _ := cfg["checkServerIdentity"].(string); expr != "" {
-		got, err := script.Eval(expr, map[string]any{"hostname": p.host, "cert": cfg["cert"]})
+		got, err := script.Eval(ctx.Ctx, expr, map[string]any{"hostname": p.host, "cert": cfg["cert"]})
 		if err != nil {
 			return nil, share.NewProcessError(101, err.Error())
 		}
@@ -154,7 +154,7 @@ func (p *ProviderPlugin) run(ctx *plugin.Context) (*share.Result, share.ProcessE
 	rows := rowsOf(out)
 	globals["rows"] = rows
 	if expr, _ := cfg["resultParse"].(string); expr != "" {
-		next, err := script.Eval(expr, globals)
+		next, err := script.Eval(ctx.Ctx, expr, globals)
 		if err != nil {
 			return nil, share.NewProcessError(400, err.Error())
 		}

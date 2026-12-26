@@ -8,7 +8,7 @@ import (
 	"go.uber.org/zap"
 )
 
-var Plugin = plugin.NewNullInitDataPlugin("pq_default_pagination", NewPlugin)
+var Plugin = plugin.NewNullInitDataPlugin("default_pagination", NewPlugin)
 
 // Шаблон PQAddedDefaultPaginationAndFilter: $1 — исходное тело, макросы не подставляются.
 const pageSQL = "select \n" +

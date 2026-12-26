@@ -10,11 +10,12 @@ Go workspace `1.26.10` (`go.work`). HTTP-сервер `ungate` (gin) грузи�
 | --- | --- | --- |
 | `share/` | `share` | Конфиг, сессии, ошибки, `share/db`, `share/plugin`, `share/script`, логгер |
 | `ungate/` | `ungate` | Точка входа, HTTP, загрузка плагинов, кластер, уведомления |
-| `plugins/*` | свой `go.mod` | 36 плагинов: Context, Provider, AuthProvider, Data, Event, Scheduler |
-| `scripts/` | — | Перевод конфигов Node.js в `application.yaml` |
+| `plugins/*` | свой `go.mod` | 35 плагинов: Context, Provider, AuthProvider, Data, Event, Scheduler |
+| `scripts/` | — | Перевод конфигов Node.js в `application.yaml`, упаковка JS-библиотек |
+| `assets/js/` | — | `package.json` библиотек парсера: `lodash`, `moment`, `qs`, `js-yaml`, `uuid` |
 | `example/application.yaml` | — | Пример конфига для `make run` |
 
-Сборка: `make build` или `make compile` → `bin/ungate` и `bin/plugin/<папка>.so`. Нужны CGO и один тулчейн для плагина и `ungate`. Образ: `make docker-build` → `ungate:latest`, внутри `/usr/local/bin/ungate` и `/usr/local/bin/plugin`.
+Сборка: `make build` или `make compile` → `bin/ungate` и `bin/plugin/<папка>.so`. Нужны CGO и один тулчейн для плагина и `ungate`. `make pack-js` (`scripts/pack_js.sh`) ставит последние версии библиотек из `assets/js` и пишет `share/script/js/libs.js` для embed. `make install`, `make build` и `make test` вызывают `pack-js`, поэтому нужны Node.js и npm. Образ: `make docker-build` → `ungate:latest`, внутри `/usr/local/bin/ungate` и `/usr/local/bin/plugin`.
 
 Конфиг: встроенный YAML, затем env `UNGATE_`, затем `UNGATE_CONFIG_PATH` и флаг `-c` / `-config`. Ключ уровня логов: `server.loggerLevel`. Старый конфиг Node.js переводят `scripts/node_config_to_application.py` и `scripts/node_config_to_application.js`.
 
@@ -22,9 +23,9 @@ Go workspace `1.26.10` (`go.work`). HTTP-сервер `ungate` (gin) грузи�
 
 БД: `share/db` (`Connection`, `DataSource`). Postgres через pgx, Oracle через `github.com/sijms/go-ora/v2`. Запросы не ходят в БД в обход `share/db`.
 
-JS-выражения query выполняет `share/script.Eval` на `github.com/go-quickjs/go-quickjs`: скрипт `result = (src)`. Это чистый Go, без CGO-библиотеки QuickJS.
+JS-выражения query выполняет `share/script.Eval` на `github.com/go-quickjs/go-quickjs`: скрипт `result = (src)`. Перед выражением в глобалы кладутся `lodash`, `moment`, `QS`, `YAML`, `isEmpty`, `util`, `Buffer` и `UUID`. `JSON`, `Object`, `Array`, `Math`, `encodeURIComponent` и `decodeURIComponent` даёт сам движок. Функцию из карты globals выражение может вызвать. Это чистый Go, без CGO-библиотеки QuickJS.
 
-Плагин экспортирует `var Plugin` типа `plugin.PluginInit`. Типы: `ProviderPlugin`, `AuthProviderPlugin`, `ContextPlugin`, `DataPlugin`, `EventPlugin`, `SchedulerPlugin`. Заготовки: `plugin.NewNullInitProviderPlugin`, `NewNullInitAuthProviderPlugin`, `NewNullInitContextPlugin`, `NewNullInitDataPlugin`, `NewNullInitEventPlugin`, `NewNullInitSchedulerPlugin`. Новый плагин — новый модуль в `plugins/`, `replace share => ../../share`, строка в `go.work`. Папка модуля оканчивается на суффикс типа, если его ещё нет: AuthProvider — `_auth_provider`, Provider — `_provider`, Context — `_context`, Event — `_event`, Data — `_data`, Scheduler — `_scheduler`. Имя в YAML и в `var Plugin` суффикс папки не меняет. После создания плагина в `Dockerfile` добавить копирование его `go.mod` и `go.sum`:
+Плагин экспортирует `var Plugin` типа `plugin.PluginInit`. Типы: `ProviderPlugin`, `AuthProviderPlugin`, `ContextPlugin`, `DataPlugin`, `EventPlugin`, `SchedulerPlugin`. Заготовки: `plugin.NewNullInitProviderPlugin`, `NewNullInitAuthProviderPlugin`, `NewNullInitContextPlugin`, `NewNullInitDataPlugin`, `NewNullInitEventPlugin`, `NewNullInitSchedulerPlugin`. Новый плагин — новый модуль в `plugins/`, `replace share => ../../share`, строка в `go.work`. Папка модуля оканчивается на суффикс типа, если его ещё нет: `_provider`, `_context`, `_event`, `_data`, `_scheduler`. У AuthProvider суффикс `_provider` или `_auth_provider`. Имя в YAML и в `var Plugin` суффикс папки не меняет. После создания плагина в `Dockerfile` добавить копирование его `go.mod` и `go.sum`:
 
 ```
 COPY plugins/uspo_integration_data/go.mod plugins/uspo_integration_data/go.sum ./plugins/uspo_integration_data/

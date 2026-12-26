@@ -1,4 +1,4 @@
-module auth_provider/core_pg
+module auth_provider/core
 
 go 1.26.0
 

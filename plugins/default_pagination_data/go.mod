@@ -1,4 +1,4 @@
-module data/pq_default_pagination
+module data/default_pagination
 
 go 1.26.0
 

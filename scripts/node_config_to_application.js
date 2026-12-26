@@ -27,9 +27,11 @@ const TABLES = [
 const PLUGIN_MAP = {
   admingate: "admin_gate",
   admin_gate: "admin_gate",
-  coreauthpg: "core_auth_pg",
-  coreauthoracle: "core_auth_pg",
-  core_auth_pg: "core_auth_pg",
+  coreauthpg: "core_auth",
+  coreauthoracle: "core_auth",
+  core_auth_pg: "core_auth",
+  core_auth_pg_auth_provider: "core_auth",
+  core_auth: "core_auth",
   postgresqldb: "database",
   oracledb: "database",
   database: "database",
@@ -58,14 +60,18 @@ const PLUGIN_MAP = {
   mock_auth: "mock_auth",
   adauth: "ad_auth",
   ad_auth: "ad_auth",
+  ad_auth_auth_provider: "ad_auth",
   pkoauth: "pko_auth",
   pko_auth: "pko_auth",
   keycloakauth: "keycloak_auth",
   keycloak_auth: "keycloak_auth",
-  tokenbearerauth: "token_bearer_auth",
-  token_bearer_auth: "token_bearer_auth",
-  authcrmws: "auth_crm_ws",
-  auth_crm_ws: "auth_crm_ws",
+  tokenbearerauth: "keycloak_auth",
+  token_bearer_auth: "keycloak_auth",
+  token_bearer_auth_auth_provider: "keycloak_auth",
+  authcrmws: "crm_ws_auth",
+  auth_crm_ws: "crm_ws_auth",
+  auth_crm_ws_auth_provider: "crm_ws_auth",
+  crm_ws_auth: "crm_ws_auth",
   redis: "redis",
   proxytransparent: "proxy_transparent",
   proxy_transparent: "proxy_transparent",
@@ -98,14 +104,25 @@ const PLUGIN_MAP = {
   uspo_integration: "uspo_integration",
   essencereportintegration: "essence_report_integration",
   essence_report_integration: "essence_report_integration",
-  pqaddeddefaultpaginationandfilter: "pq_default_pagination",
-  pq_default_pagination: "pq_default_pagination",
+  pqaddeddefaultpaginationandfilter: "default_pagination",
+  pq_default_pagination: "default_pagination",
+  pq_default_pagination_data: "default_pagination",
+  default_pagination: "default_pagination",
   mock: "mock",
 };
 
+// Node хранит sessionDuration в минутах; эти плагины читают длительность Go.
+const DURATION_PLUGINS = new Set(["core_auth", "keycloak_auth", "ad_auth", "pko_auth"]);
+
+const TOKEN_BEARER_PLUGINS = new Set([
+  "tokenbearerauth",
+  "token_bearer_auth",
+  "token_bearer_auth_auth_provider",
+]);
+
 const DB_PLUGINS = new Set([
   "database",
-  "core_auth_pg",
+  "core_auth",
   "pko_auth",
   "essence",
   "integration_context",
@@ -363,6 +380,7 @@ class DataSources {
     if (spec.schema) item.schema = spec.schema;
     if (spec.maxPool != null) item.maxPool = spec.maxPool;
     if (spec.minPool != null) item.minPool = spec.minPool;
+    if (spec.queryTimeout != null && spec.queryTimeout !== "") item.queryTimeout = spec.queryTimeout;
     this.items.push(item);
     return name;
   }
@@ -381,6 +399,9 @@ function mergePool(current, spec) {
   }
   if (spec.minPool != null) {
     current.minPool = current.minPool == null ? Number(spec.minPool) : Math.min(Number(current.minPool), Number(spec.minPool));
+  }
+  if (spec.queryTimeout != null && spec.queryTimeout !== "") {
+    current.queryTimeout = current.queryTimeout == null ? spec.queryTimeout : Math.max(Number(current.queryTimeout), Number(spec.queryTimeout));
   }
 }
 
@@ -410,6 +431,7 @@ function parseConnect(connect, params, oracle) {
     schema: schema == null ? "" : String(schema),
     maxPool: params.poolMax != null ? params.poolMax : params.maxPool,
     minPool: params.poolMin != null ? params.poolMin : params.minPool,
+    queryTimeout: params.queryTimeout,
   };
   const match = CONNECT_RE.exec(String(connect).trim());
   if (oracle || (match && match.groups.scheme.toLowerCase() === "oracle")) {
@@ -535,6 +557,75 @@ function convertMockAuth(params) {
   return cleaned;
 }
 
+function minutesDuration(value) {
+  if (typeof value === "boolean" || value == null) return value;
+  if (typeof value === "number" && Number.isFinite(value)) return `${value}m`;
+  if (typeof value === "string" && /^\d+(\.\d+)?$/.test(value.trim())) return `${value.trim()}m`;
+  return value;
+}
+
+function pairMap(value) {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) out[key] = item == null ? "" : String(item);
+    return out;
+  }
+  if (!Array.isArray(value)) return null;
+  const out = {};
+  for (const row of value) {
+    if (row && typeof row === "object" && row.key != null && row.key !== "") {
+      out[String(row.key)] = row.value == null ? "" : String(row.value);
+    }
+  }
+  return out;
+}
+
+function convertRestTransform(params) {
+  const next = {...params};
+  for (const [key, encrypt] of [["extraParam", "extraParamEncrypt"], ["extraHeaderIn", "extraHeaderInEncrypt"]]) {
+    if (!Object.prototype.hasOwnProperty.call(next, key) && !Object.prototype.hasOwnProperty.call(next, encrypt)) continue;
+    const merged = {};
+    for (const src of [key, encrypt]) {
+      const mapped = pairMap(next[src]);
+      if (mapped) Object.assign(merged, mapped);
+    }
+    next[key] = merged;
+    delete next[encrypt];
+  }
+  if (Array.isArray(next.defaultIncludeHeader)) {
+    next.defaultIncludeHeader = next.defaultIncludeHeader
+      .map((row) => (row && typeof row === "object" ? row.key : row))
+      .filter((name) => name != null && name !== "")
+      .map(String)
+      .join(",");
+  }
+  return next;
+}
+
+function convertRedis(params) {
+  if (params.url || !params.host) return params;
+  return {...params, url: `redis://${params.host}:${params.port || 6379}`};
+}
+
+function convertUserInfoMap(params) {
+  const rows = params.mapKeyCloakUserInfo;
+  if (!Array.isArray(rows)) return params;
+  params.mapKeyCloakUserInfo = rows.map((row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return row;
+    const item = {...row};
+    if (item.inKey == null && Object.prototype.hasOwnProperty.call(item, "in")) {
+      item.inKey = item.in;
+      delete item.in;
+    }
+    if (item.outKey == null && Object.prototype.hasOwnProperty.call(item, "out")) {
+      item.outKey = item.out;
+      delete item.out;
+    }
+    return item;
+  });
+  return params;
+}
+
 function convertParameter(raw, pluginName, rawPlugin, sources) {
   let params = renameTree(parseParams(raw));
   if (pluginName === "mock_auth") params = convertMockAuth(params);
@@ -542,6 +633,15 @@ function convertParameter(raw, pluginName, rawPlugin, sources) {
   if (pluginName === "essence" && Object.prototype.hasOwnProperty.call(params, "disableCache")) {
     params.enableCache = !asBool(params.disableCache);
     delete params.disableCache;
+  }
+  if (pluginName === "keycloak_auth") params = convertUserInfoMap(params);
+  if (pluginName === "rest_transform_proxy") params = convertRestTransform(params);
+  if (pluginName === "redis") params = convertRedis(params);
+  if (rawPlugin && TOKEN_BEARER_PLUGINS.has(String(rawPlugin).toLowerCase())) {
+    params.isTokenBearer = true;
+  }
+  if (DURATION_PLUGINS.has(pluginName) && Object.prototype.hasOwnProperty.call(params, "sessionDuration")) {
+    params.sessionDuration = minutesDuration(params.sessionDuration);
   }
   if (DB_PLUGINS.has(pluginName) || params.connectString) {
     params = extractDb(params, pluginName, rawPlugin, sources);

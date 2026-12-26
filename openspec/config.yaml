@@ -5,9 +5,9 @@ context: |
   Конфиг: share.GetConfig, YAML, env с префиксом UNGATE_, UNGATE_CONFIG_PATH и флаг -c, уровень логов server.loggerLevel (включая trace). Логгер один: go.uber.org/zap через share.InitLogger и zap.L(). Не добавлять slog, phuslu или второй враппер.
   Старые конфиги Node.js переводят scripts/node_config_to_application.py и scripts/node_config_to_application.js: одинаковые подключения БД сводятся в один datasource.
   БД только через share/db: Postgres (pgx) и Oracle (go-ora). GORM и TypeORM в репозитории нет.
-  JS-выражения query выполняет share/script.Eval на github.com/go-quickjs/go-quickjs: result = (тело). Не возвращать CGO-сборку QuickJS.
+  JS-выражения query выполняет share/script.Eval на github.com/go-quickjs/go-quickjs: result = (тело). Перед выражением доступны lodash, moment, QS, YAML, isEmpty, util, Buffer и UUID. Библиотеки пакует scripts/pack_js.sh в share/script/js/libs.js. Не возвращать CGO-сборку QuickJS.
   Новый плагин: модуль в plugins/, запись в go.work, экспорт var Plugin. Тип: Provider, AuthProvider, Context, Data, Event или Scheduler. Заготовка: plugin.NewNullInit*. После создания плагина в Dockerfile добавить COPY plugins/<папка>/go.mod plugins/<папка>/go.sum ./plugins/<папка>/, например COPY plugins/uspo_integration_data/go.mod plugins/uspo_integration_data/go.sum ./plugins/uspo_integration_data/.
-  Папка plugins/<name> оканчивается на суффикс типа, если его ещё нет: AuthProvider — _auth_provider, Provider — _provider, Context — _context, Event — _event, Data — _data, Scheduler — _scheduler. Имя плагина в YAML и в var Plugin этим суффиксом не меняется.
+  Папка plugins/<name> оканчивается на суффикс типа, если его ещё нет: _provider, _context, _event, _data, _scheduler. У AuthProvider суффикс _provider или _auth_provider. Имя плагина в YAML и в var Plugin этим суффиксом не меняется.
   Плагин, который читает свои ключи конфига, задаёт описание параметров ParamsInfo в params.go через SetParamsInfo. В описание входят только эти ключи, без префикса типа. Класс без своих ключей своё описание не задаёт.
   У функции, структуры и типа сразу над объявлением пишется комментарий на русском: что это и зачем.
   Имена колонок, индексов и Postgres-пакетов — по AGENTS.md (правила из .cursor/rules). Глобы, которых ещё нет в дереве, действуют, когда такие файлы появляются.
