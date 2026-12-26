@@ -8,6 +8,8 @@ DATE_BUILD
 .cursor
 .claude
 .agents
+.env
+__pycache__
 application.local.yaml
 assets/js/node_modules
 share/script/js/lodash.js
