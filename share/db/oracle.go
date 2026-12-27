@@ -65,9 +65,7 @@ func oracleSettingsFrom(param *share.Config) (oracleSettings, error) {
 	if n, ok := param.GetInt("poolMin"); ok && n >= 0 {
 		s.poolMin = n
 	}
-	if n, ok := param.GetInt("queryTimeout"); ok && n > 0 {
-		s.queryTimeout = time.Duration(n) * time.Second
-	}
+	s.queryTimeout = queryTimeoutFrom(param)
 	schema, err := schemaPtr(param)
 	if err != nil {
 		return oracleSettings{}, err
@@ -81,13 +79,6 @@ func oracleDSN(connectString, user, password string) string {
 		return connectString
 	}
 	return "oracle://" + url.UserPassword(user, password).String() + "@" + connectString
-}
-
-func withQueryTimeout(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
-	if d <= 0 {
-		return ctx, func() {}
-	}
-	return context.WithTimeout(ctx, d)
 }
 
 func NewOracle(name string, param *share.Config) (DataSource, error) {

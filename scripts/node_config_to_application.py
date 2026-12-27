@@ -92,6 +92,14 @@ PLUGIN_MAP = {
     "corepgintegrationcontext": "integration_context",
     "coreoracleintegrationcontext": "integration_context",
     "integration_context": "integration_context",
+    "corepgintegration": "integration",
+    "coreoracleintegration": "integration",
+    "core-pg-integration": "integration",
+    "core-oracle-integration": "integration",
+    "core_pg_integration": "integration",
+    "core_oracle_integration": "integration",
+    "integration": "integration",
+    "integration_provider": "integration",
     "checkessenceupdatepg": "check_essence_update",
     "checkessenceupdate": "check_essence_update",
     "check_essence_update": "check_essence_update",
@@ -139,6 +147,7 @@ DB_PLUGINS = {
     "pko_auth",
     "essence",
     "integration_context",
+    "integration",
     "core_localization",
     "core_semaphore",
     "core_notification",
@@ -277,7 +286,12 @@ def rename_tree(value: Any) -> Any:
 
 def map_plugin(name: Any) -> str:
     raw = str(name or "").strip()
-    mapped = PLUGIN_MAP.get(raw.lower())
+    key = raw.lower()
+    mapped = PLUGIN_MAP.get(key)
+    if mapped:
+        return mapped
+    compact = key.replace("-", "").replace("_", "")
+    mapped = PLUGIN_MAP.get(compact)
     if mapped:
         return mapped
     warn(f"неизвестное имя плагина {raw!r}, оставлено как есть")
@@ -354,20 +368,24 @@ class DataSources:
         item = {"name": name, "type": spec["type"]}
         if spec["type"] == "oracle":
             item["connectString"] = spec["connectString"]
+            if spec.get("username"):
+                item["user"] = spec["username"]
         else:
             item["url"] = spec["url"]
-        if spec.get("username"):
-            item["username"] = spec["username"]
+            if spec.get("username"):
+                item["username"] = spec["username"]
         if spec.get("password") not in (None, ""):
             item["password"] = spec["password"]
         if spec.get("schema"):
             item["schema"] = spec["schema"]
+        pool_max, pool_min = pool_keys(spec["type"])
         if spec.get("maxPool") is not None:
-            item["maxPool"] = spec["maxPool"]
+            item[pool_max] = spec["maxPool"]
         if spec.get("minPool") is not None:
-            item["minPool"] = spec["minPool"]
-        if spec.get("queryTimeout") not in (None, ""):
-            item["queryTimeout"] = spec["queryTimeout"]
+            item[pool_min] = spec["minPool"]
+        timeout = query_timeout_value(spec.get("queryTimeout"))
+        if timeout is not None:
+            item["queryTimeout"] = timeout
         self.items.append(item)
         return name
 
@@ -389,15 +407,89 @@ def identity(spec: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def pool_keys(db_type: str) -> tuple[str, str]:
+    if db_type == "oracle":
+        return "poolMax", "poolMin"
+    return "maxPool", "minPool"
+
+
+DURATION_UNITS = (
+    ("ns", 1e-9),
+    ("us", 1e-6),
+    ("µs", 1e-6),
+    ("μs", 1e-6),
+    ("ms", 1e-3),
+    ("s", 1.0),
+    ("m", 60.0),
+    ("h", 3600.0),
+)
+DURATION_PART = re.compile(r"(\d+(?:\.\d+)?)(ns|us|µs|μs|ms|s|m|h)")
+
+
+def query_timeout_seconds(value: Any) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip()
+    if not text:
+        return None
+    if re.fullmatch(r"[+-]?\d+(\.\d+)?", text):
+        return float(text)
+    sign = -1.0 if text.startswith("-") else 1.0
+    rest = text[1:] if text[:1] in "+-" else text
+    if not rest:
+        return None
+    total = 0.0
+    matched = False
+    while rest:
+        match = DURATION_PART.match(rest)
+        if not match:
+            return None
+        matched = True
+        unit = match.group(2)
+        factor = next(scale for name, scale in DURATION_UNITS if name == unit)
+        total += float(match.group(1)) * factor
+        rest = rest[match.end() :]
+    return sign * total if matched else None
+
+
+def query_timeout_value(value: Any) -> Any:
+    if value in (None, ""):
+        return None
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
+def merge_query_timeout(current: Any, incoming: Any) -> Any:
+    incoming = query_timeout_value(incoming)
+    if incoming is None:
+        return query_timeout_value(current)
+    current = query_timeout_value(current)
+    if current is None:
+        return incoming
+    left = query_timeout_seconds(current)
+    right = query_timeout_seconds(incoming)
+    if left is None:
+        return incoming if right is not None else current
+    if right is None:
+        return current
+    return incoming if right > left else current
+
+
 def merge_pool(current: dict[str, Any], spec: dict[str, Any]) -> None:
+    pool_max, pool_min = pool_keys(str(current.get("type") or spec.get("type") or ""))
     if spec.get("maxPool") is not None:
-        current["maxPool"] = max(int(current.get("maxPool") or 0), int(spec["maxPool"]))
+        current[pool_max] = max(int(current.get(pool_max) or 0), int(spec["maxPool"]))
     if spec.get("minPool") is not None:
-        prev = current.get("minPool")
-        current["minPool"] = int(spec["minPool"]) if prev is None else min(int(prev), int(spec["minPool"]))
-    if spec.get("queryTimeout") not in (None, ""):
-        prev = current.get("queryTimeout")
-        current["queryTimeout"] = spec["queryTimeout"] if prev is None else max(int(prev), int(spec["queryTimeout"]))
+        prev = current.get(pool_min)
+        current[pool_min] = int(spec["minPool"]) if prev is None else min(int(prev), int(spec["minPool"]))
+    timeout = merge_query_timeout(current.get("queryTimeout"), spec.get("queryTimeout"))
+    if timeout is None:
+        current.pop("queryTimeout", None)
+    else:
+        current["queryTimeout"] = timeout
 
 
 def unique_name(hint: str, used: set[str]) -> str:
@@ -634,6 +726,19 @@ def convert_user_info_map(params: dict[str, Any]) -> dict[str, Any]:
     return params
 
 
+def helmet_config(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            return {}
+        if isinstance(parsed, dict):
+            return parsed
+    return {}
+
+
 def convert_parameter(
     raw: Any,
     plugin_name: str,
@@ -641,6 +746,11 @@ def convert_parameter(
     sources: DataSources,
 ) -> dict[str, Any]:
     params = rename_tree(parse_params(raw))
+    params.pop("defaultUseMacros", None)
+    if "lvl_logger" in params and "lvlLogger" not in params:
+        params["lvlLogger"] = params.pop("lvl_logger")
+    elif "lvl_logger" in params:
+        params.pop("lvl_logger")
     if plugin_name == "mock_auth":
         params = convert_mock_auth(params)
     if plugin_name == "mock_auth" and "users" in params:
@@ -702,8 +812,21 @@ def convert_context(row: dict[str, Any], sources: DataSources) -> dict[str, Any]
         "plugin": plugin_name,
     }
     store = session_store(params, sources)
+    params.pop("paramSession", None)
+    params.pop("attachmentType", None)
     if store:
         item["sessionStore"] = store
+    for key in ("maxFileSize", "maxLogParamLen", "maxPostSize", "lvlLogger"):
+        if key in params:
+            item[key] = params.pop(key)
+    if "enableCors" in params:
+        item["enableCors"] = params.pop("enableCors")
+    if "cors" in params:
+        item["cors"] = params.pop("cors")
+    if "enableHelmet" in params:
+        item["enableHelmet"] = params.pop("enableHelmet")
+    if "helmet" in params or "enableHelmet" in item:
+        item["helmet"] = helmet_config(params.pop("helmet", None))
     item["parameter"] = params
     return item
 
@@ -719,7 +842,10 @@ def convert_provider(row: dict[str, Any], sources: DataSources) -> dict[str, Any
         item["context"] = row["ck_context"]
     if "cl_autoload" in row and not as_bool(row["cl_autoload"]):
         item["disable"] = True
-    item["parameter"] = convert_parameter(row.get("cct_params"), plugin_name, str(raw_plugin or ""), sources)
+    params = convert_parameter(row.get("cct_params"), plugin_name, str(raw_plugin or ""), sources)
+    for key in ("defaultNeedSession", "defaultType", "needSession", "type", "useMacros"):
+        params.pop(key, None)
+    item["parameter"] = params
     return item
 
 
@@ -754,6 +880,62 @@ def convert_event(row: dict[str, Any], sources: DataSources) -> dict[str, Any]:
     }
 
 
+SHEDLOCK_KEYS = ("table", "idField", "hostField", "dateField", "lockInterval")
+
+
+def lock_interval(value: Any) -> Any:
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, (int, float)):
+        return f"{int(value)}s" if float(value) == int(value) else f"{value}s"
+    text = str(value).strip()
+    if re.fullmatch(r"\d+(\.\d+)?", text):
+        return text + "s"
+    return text
+
+
+def shedlock_block(raw: Any, sources: DataSources, plugin_name: str, raw_plugin: str) -> dict[str, Any] | None:
+    if raw in (None, ""):
+        return None
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return None
+        try:
+            raw = json.loads(text)
+        except json.JSONDecodeError:
+            warn("shedlock не JSON, секция пропущена")
+            return None
+    if not isinstance(raw, dict):
+        return None
+    block = rename_tree(raw)
+    out: dict[str, Any] = {}
+    db = block.get("db")
+    connect = None
+    spec_params: dict[str, Any] = block
+    if isinstance(db, dict):
+        connect = db.get("connectString")
+        spec_params = db
+        if db.get("dataSource"):
+            out["db"] = {"dataSource": db["dataSource"]}
+    elif isinstance(db, str) and db.strip():
+        out["db"] = {"dataSource": db.strip()}
+    if not connect:
+        connect = block.get("connectString")
+    if connect and "db" not in out:
+        spec = parse_connect(
+            str(connect),
+            spec_params,
+            plugin_is_oracle(plugin_name, raw_plugin, str(connect)),
+        )
+        out["db"] = {"dataSource": sources.add(spec)}
+    for key in SHEDLOCK_KEYS:
+        if block.get(key) in (None, ""):
+            continue
+        out[key] = lock_interval(block[key]) if key == "lockInterval" else block[key]
+    return out or None
+
+
 def convert_scheduler(row: dict[str, Any], sources: DataSources) -> dict[str, Any]:
     raw_plugin = row.get("ck_d_plugin")
     plugin_name = map_plugin(raw_plugin)
@@ -764,7 +946,16 @@ def convert_scheduler(row: dict[str, Any], sources: DataSources) -> dict[str, An
     }
     if row.get("cv_cron"):
         item["cron"] = row["cv_cron"]
-    item["parameter"] = convert_parameter(row.get("cct_params"), plugin_name, str(raw_plugin or ""), sources)
+    params = convert_parameter(row.get("cct_params"), plugin_name, str(raw_plugin or ""), sources)
+    raw_lock = row.get("shedlock", row.get("cct_shedlock"))
+    if raw_lock in (None, ""):
+        raw_lock = params.pop("shedlock", None)
+    else:
+        params.pop("shedlock", None)
+    lock = shedlock_block(raw_lock, sources, plugin_name, str(raw_plugin or ""))
+    if lock:
+        item["shedlock"] = lock
+    item["parameter"] = params
     return item
 
 

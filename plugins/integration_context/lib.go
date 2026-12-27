@@ -16,60 +16,6 @@ import (
 const (
 	loadSQL = `select q.* from t_interface q`
 	findSQL = `select q.* from t_interface q where upper(q.ck_id) = upper(:ck_query)`
-	pgWalk  = `with recursive ot_interface as (
-select
-    i.ck_id,
-    i.ck_d_interface,
-    i.ck_d_provider,
-    i.cc_request,
-    i.cc_response,
-    i.cn_action,
-    i.cv_url_request,
-    i.cv_url_response,
-    i.cv_description,
-    1 as lvl,
-    i.ck_parent
-from
-    s_it.t_interface i
-where
-    upper(i.ck_id) = upper(:ck_query)
-union all
-select
-    i.ck_id,
-    i.ck_d_interface,
-    i.ck_d_provider,
-    i.cc_request,
-    i.cc_response,
-    i.cn_action,
-    i.cv_url_request,
-    i.cv_url_response,
-    i.cv_description,
-    oi.lvl + 1 as lvl,
-    i.ck_parent
-from
-    s_it.t_interface i
-join ot_interface oi on
-    oi.ck_id = i.ck_parent )
-select
-    ck_id,
-    ck_d_interface,
-    ck_d_provider,
-    cc_request,
-    cc_response,
-    cn_action,
-    cv_url_request,
-    cv_url_response,
-    cv_description,
-    ck_parent
-from
-    ot_interface
-order by
-    lvl desc`
-	oracleWalk = `select i.*
-  from s_it.t_interface i
- start with upper(i.ck_id) = upper(:ck_query)
-connect by i.ck_id = prior i.ck_parent
- order by level desc`
 )
 
 var Plugin = plugin.NewNullInitContextPlugin("integration_context", NewContextPlugin)
@@ -78,7 +24,6 @@ type contextPlugin struct {
 	name    string
 	param   *share.Config
 	ds      db.DataSource
-	dbType  db.DBType
 	noCache bool
 	mu      sync.RWMutex
 	snap    map[string]map[string]any
@@ -110,7 +55,6 @@ func newContext(name string, param *share.Config, ds db.DataSource) (plugin.Cont
 		name:    name,
 		param:   param,
 		ds:      ds,
-		dbType:  ds.GetType(),
 		noCache: noCache,
 	}, nil
 }
@@ -218,10 +162,8 @@ func (c *contextPlugin) apply(ctx *plugin.Context, row map[string]any, fromSnap 
 	}
 	if fromSnap && kind == "auth" {
 		ctx.Query.SetBody(asString(row["cc_request"]))
-	} else if c.dbType == db.OracleType {
-		ctx.Query.SetBody(oracleWalk)
 	} else {
-		ctx.Query.SetBody(pgWalk)
+		ctx.Query.SetBody("")
 	}
 	if ctx.ResponseMetadata == nil {
 		ctx.ResponseMetadata = map[string]any{}

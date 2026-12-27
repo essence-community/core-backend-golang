@@ -24,36 +24,64 @@ const (
 
 // ParamInfo — одно поле описания параметров.
 type ParamInfo struct {
-	Name         string
-	Type         string
-	Required     bool
-	Default      any
-	Hidden       bool
-	Disabled     bool
-	Description  string
-	HiddenRules  string
+	Name          string
+	Type          string
+	Required      bool
+	Default       any
+	Hidden        bool
+	Disabled      bool
+	Description   string
+	HiddenRules   string
 	DisabledRules string
-	DisplayField string
-	ValueField   []map[string]string
-	Records      []map[string]any
-	MinValue     *float64
-	MaxValue     *float64
-	Childs       ParamsInfo
+	DisplayField  string
+	ValueField    []map[string]string
+	Records       []map[string]any
+	MinValue      *float64
+	MaxValue      *float64
+	Childs        ParamsInfo
 }
 
 // ParamsInfo — описание параметров класса: ключ поля и его свойства.
 type ParamsInfo map[string]ParamInfo
 
-// BaseParams возвращает базовое описание типа. Data, event и scheduler без своего описания пусты.
+// BaseParams возвращает базовое описание типа. Data и event без своего описания пусты.
+// Context включает поля записи sessionStore, skipAccessLog, helmet, cors, лимиты и lvlLogger.
+// Scheduler без своего описания отдаёт поля shedlock.
 func BaseParams(kind PluginType) ParamsInfo {
 	switch kind {
 	case ProviderPluginType, AuthProviderPluginType:
 		return providerBaseParams()
 	case ContextPluginType:
 		return contextBaseParams()
+	case SchedulerPluginType:
+		return schedulerBaseParams()
 	default:
 		return ParamsInfo{}
 	}
+}
+
+// withSchedulerParams копирует описание класса и добавляет shedlock, если его ещё нет.
+func withSchedulerParams(info ParamsInfo) ParamsInfo {
+	return mergeParamsInfo(info, schedulerBaseParams())
+}
+
+// withContextParams копирует описание класса и добавляет поля записи context.
+func withContextParams(info ParamsInfo) ParamsInfo {
+	return mergeParamsInfo(info, contextRecordParams())
+}
+
+// mergeParamsInfo копирует описание и добавляет недостающие ключи.
+func mergeParamsInfo(info, extra ParamsInfo) ParamsInfo {
+	out := ParamsInfo{}
+	for key, item := range info {
+		out[key] = item
+	}
+	for key, item := range extra {
+		if _, ok := out[key]; !ok {
+			out[key] = item
+		}
+	}
+	return out
 }
 
 // InitParams собирает рабочие значения по описанию. Лишние ключи сохраняются.
@@ -289,70 +317,237 @@ func loggerCombo() ParamInfo {
 
 func providerBaseParams() ParamsInfo {
 	return ParamsInfo{
-		"defaultNeedSession": {Name: "По умолчанию необходимость авторизации для запросов", Type: ParamBoolean, Default: true},
-		"defaultType":        {Name: "По умолчанию тип запроса", Type: ParamInteger, Default: 0},
-		"defaultUseMacros":   {Name: "По умолчанию разрешены ли входящие макросы", Type: ParamBoolean, Default: false},
-		"needSession":        {Name: "Необходимость авторизации для запросов", Type: ParamBoolean},
-		"type":               {Name: "Тип запроса", Type: ParamInteger},
-		"useMacros":          {Name: "Разрешены ли входящие макросы", Type: ParamBoolean},
-		"lvl_logger":         loggerCombo(),
+		"lvlLogger": loggerCombo(),
 	}
 }
 
 func contextBaseParams() ParamsInfo {
+	return contextRecordParams()
+}
+
+// helmetParams описывает опции Helmet 8 для формы context.
+func helmetParams() ParamInfo {
+	return ParamInfo{
+		Name:        "Helmet config",
+		Type:        ParamFormNested,
+		Hidden:      true,
+		HiddenRules: "!g_context_helmet",
+		Description: "Default: https://github.com/helmetjs/helmet",
+		Childs: ParamsInfo{
+			"contentSecurityPolicy": {
+				Name: "Content-Security-Policy", Type: ParamFormNested,
+				Childs: ParamsInfo{
+					"enable":      {Name: "Включить", Type: ParamBoolean, Default: true},
+					"reportOnly":  {Name: "Report-Only", Type: ParamBoolean, Default: false},
+					"useDefaults": {Name: "Директивы по умолчанию", Type: ParamBoolean, Default: true},
+					"directives": {
+						Name: "Directives", Type: ParamFormNested,
+						Childs: ParamsInfo{
+							"defaultSrc":              cspSource("default-src"),
+							"baseUri":                 cspSource("base-uri"),
+							"childSrc":                cspSource("child-src"),
+							"connectSrc":              cspSource("connect-src"),
+							"fontSrc":                 cspSource("font-src"),
+							"formAction":              cspSource("form-action"),
+							"frameAncestors":          cspSource("frame-ancestors"),
+							"frameSrc":                cspSource("frame-src"),
+							"imgSrc":                  cspSource("img-src"),
+							"manifestSrc":             cspSource("manifest-src"),
+							"mediaSrc":                cspSource("media-src"),
+							"objectSrc":               cspSource("object-src"),
+							"scriptSrc":               cspSource("script-src"),
+							"scriptSrcAttr":           cspSource("script-src-attr"),
+							"scriptSrcElem":           cspSource("script-src-elem"),
+							"styleSrc":                cspSource("style-src"),
+							"styleSrcAttr":            cspSource("style-src-attr"),
+							"styleSrcElem":            cspSource("style-src-elem"),
+							"workerSrc":               cspSource("worker-src"),
+							"sandbox":                 cspSource("sandbox"),
+							"reportTo":                cspSource("report-to"),
+							"upgradeInsecureRequests": {Name: "upgrade-insecure-requests", Type: ParamBoolean, Default: true},
+						},
+					},
+				},
+			},
+			"crossOriginEmbedderPolicy": {
+				Name: "Cross-Origin-Embedder-Policy", Type: ParamFormNested,
+				Childs: ParamsInfo{
+					"enable": {Name: "Включить", Type: ParamBoolean, Default: false},
+					"policy": helmetCombo("policy", "require-corp", "require-corp", "credentialless", "unsafe-none"),
+				},
+			},
+			"crossOriginOpenerPolicy": {
+				Name: "Cross-Origin-Opener-Policy", Type: ParamFormNested,
+				Childs: ParamsInfo{
+					"enable": {Name: "Включить", Type: ParamBoolean, Default: true},
+					"policy": helmetCombo("policy", "same-origin", "same-origin", "same-origin-allow-popups", "noopener-allow-popups", "unsafe-none"),
+				},
+			},
+			"crossOriginResourcePolicy": {
+				Name: "Cross-Origin-Resource-Policy", Type: ParamFormNested,
+				Childs: ParamsInfo{
+					"enable": {Name: "Включить", Type: ParamBoolean, Default: true},
+					"policy": helmetCombo("policy", "same-origin", "same-origin", "same-site", "cross-origin"),
+				},
+			},
+			"originAgentCluster": {Name: "Origin-Agent-Cluster", Type: ParamBoolean, Default: true},
+			"referrerPolicy": {
+				Name: "Referrer-Policy", Type: ParamFormNested,
+				Childs: ParamsInfo{
+					"enable": {Name: "Включить", Type: ParamBoolean, Default: true},
+					"policy": helmetCombo("policy", "no-referrer", "no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin", "origin-when-cross-origin", "strict-origin-when-cross-origin", "unsafe-url"),
+				},
+			},
+			"strictTransportSecurity": {
+				Name: "Strict-Transport-Security", Type: ParamFormNested,
+				Childs: ParamsInfo{
+					"enable":            {Name: "Включить", Type: ParamBoolean, Default: true},
+					"maxAge":            {Name: "maxAge", Type: ParamInteger, Default: 31536000},
+					"includeSubDomains": {Name: "includeSubDomains", Type: ParamBoolean, Default: true},
+					"preload":           {Name: "preload", Type: ParamBoolean, Default: false},
+				},
+			},
+			"xContentTypeOptions": {Name: "X-Content-Type-Options", Type: ParamBoolean, Default: true},
+			"xDnsPrefetchControl": {
+				Name: "X-DNS-Prefetch-Control", Type: ParamFormNested,
+				Childs: ParamsInfo{
+					"enable": {Name: "Включить", Type: ParamBoolean, Default: true},
+					"allow":  {Name: "allow", Type: ParamBoolean, Default: false},
+				},
+			},
+			"xDownloadOptions": {Name: "X-Download-Options", Type: ParamBoolean, Default: true},
+			"xFrameOptions": {
+				Name: "X-Frame-Options", Type: ParamFormNested,
+				Childs: ParamsInfo{
+					"enable": {Name: "Включить", Type: ParamBoolean, Default: true},
+					"action": helmetCombo("action", "sameorigin", "deny", "sameorigin"),
+				},
+			},
+			"xPermittedCrossDomainPolicies": {
+				Name: "X-Permitted-Cross-Domain-Policies", Type: ParamFormNested,
+				Childs: ParamsInfo{
+					"enable":            {Name: "Включить", Type: ParamBoolean, Default: true},
+					"permittedPolicies": helmetCombo("permittedPolicies", "none", "none", "master-only", "by-content-type", "all"),
+				},
+			},
+			"xPoweredBy":     {Name: "Скрыть X-Powered-By", Type: ParamBoolean, Default: true},
+			"xXssProtection": {Name: "X-XSS-Protection", Type: ParamBoolean, Default: true},
+		},
+	}
+}
+
+// cspSource описывает список источников директивы CSP.
+func cspSource(name string) ParamInfo {
+	return ParamInfo{Name: name, Type: ParamLongString, Description: "Источники через пробел"}
+}
+
+// helmetCombo описывает допустимые значения опции Helmet.
+func helmetCombo(name, def string, values ...string) ParamInfo {
+	records := make([]map[string]any, 0, len(values))
+	for _, value := range values {
+		records = append(records, map[string]any{"ck_id": value})
+	}
+	return ParamInfo{
+		Name: name, Type: ParamCombo, DisplayField: "ck_id",
+		ValueField: []map[string]string{{"in": "ck_id"}},
+		Records:    records, Default: def,
+	}
+}
+
+// corsParams описывает параметры CORS для формы context.
+func corsParams() ParamInfo {
+	return ParamInfo{
+		Name:        "cors params",
+		Type:        ParamFormNested,
+		Hidden:      true,
+		HiddenRules: "!g_context_cors",
+		Default: map[string]any{
+			"origin":               "*",
+			"methods":              "GET,PUT,POST,DELETE",
+			"preflightContinue":    false,
+			"optionsSuccessStatus": 200,
+		},
+		Childs: ParamsInfo{
+			"origin":               {Name: "Access-Control-Allow-Origin", Type: ParamString, Default: "*"},
+			"methods":              {Name: "Access-Control-Allow-Methods", Type: ParamString, Default: "GET,PUT,POST,DELETE"},
+			"allowedHeaders":       {Name: "Access-Control-Allow-Headers", Type: ParamString},
+			"exposedHeaders":       {Name: "Access-Control-Expose-Headers", Type: ParamString},
+			"credentials":          {Name: "Access-Control-Allow-Credentials", Type: ParamBoolean},
+			"maxAge":               {Name: "Access-Control-Max-Age", Type: ParamInteger},
+			"preflightContinue":    {Name: "Pass the CORS preflight response to the next handler", Type: ParamBoolean, Default: false},
+			"optionsSuccessStatus": {Name: "Success Status", Type: ParamInteger, Default: 200},
+		},
+	}
+}
+
+// contextRecordParams описывает поля записи context: sessionStore, skipAccessLog, helmet, cors, лимиты и lvlLogger.
+func contextRecordParams() ParamsInfo {
 	return ParamsInfo{
-		"attachmentType": {Name: "Mimetype file download", Type: ParamString, Default: "attachment"},
-		"enableCors":     {Name: "Включаем защиту Cors", Type: ParamBoolean, Default: true},
-		"cors": {
-			Name:   "cors params",
-			Type:   ParamFormNested,
-			Hidden: true,
-			HiddenRules: "!g_context_cors",
-			Default: map[string]any{
-				"origin":               "*",
-				"methods":              "GET,PUT,POST,DELETE",
-				"preflightContinue":    false,
-				"optionsSuccessStatus": 200,
-			},
-			Childs: ParamsInfo{
-				"origin":               {Name: "Access-Control-Allow-Origin", Type: ParamString, Default: "*"},
-				"methods":              {Name: "Access-Control-Allow-Methods", Type: ParamString, Default: "GET,PUT,POST,DELETE"},
-				"allowedHeaders":       {Name: "Access-Control-Allow-Headers", Type: ParamString},
-				"exposedHeaders":       {Name: "Access-Control-Expose-Headers", Type: ParamString},
-				"credentials":          {Name: "Access-Control-Allow-Credentials", Type: ParamBoolean},
-				"maxAge":               {Name: "Access-Control-Max-Age", Type: ParamInteger},
-				"preflightContinue":    {Name: "Pass the CORS preflight response to the next handler", Type: ParamBoolean, Default: false},
-				"optionsSuccessStatus": {Name: "Success Status", Type: ParamInteger, Default: 200},
-			},
-		},
-		"enableHelmet": {Name: "Включаем защиту helmet", Type: ParamBoolean, Default: true, Description: "Helmet: https://www.npmjs.com/package/helmet"},
-		"helmet":       {Name: "Helmet config", Type: ParamLongString, Hidden: true, HiddenRules: "!g_context_helmet", Required: true, Default: "{}"},
-		"paramSession": {
-			Name: "session params",
-			Type: ParamFormNested,
-			Childs: ParamsInfo{
-				"name":              {Name: "Наименование сессии", Type: ParamString, Required: true, Default: "essence.sid"},
-				"proxy":             {Name: "Session proxy", Type: ParamBoolean, Default: true},
-				"resave":            {Name: "Session resave", Type: ParamBoolean, Default: false},
-				"rolling":           {Name: "Session rolling", Type: ParamBoolean, Default: false},
-				"saveUninitialized": {Name: "Session saveUninitialized", Type: ParamBoolean, Default: true},
-				"unset": {
-					Name: "Session unset", Type: ParamCombo, DisplayField: "ck_id",
-					ValueField: []map[string]string{{"in": "ck_id"}},
-					Records:    []map[string]any{{"ck_id": "keep"}, {"ck_id": "destroy"}},
-					Default:    "keep",
-				},
-				"typeStore": {
-					Name: "Type store", Type: ParamCombo, DisplayField: "ck_id",
-					ValueField: []map[string]string{{"in": "ck_id"}},
-					Records:    []map[string]any{{"ck_id": "local"}, {"ck_id": "typeorm"}},
-					Default:    "local",
-				},
-			},
-		},
+		"skipAccessLog":  {Name: "Не писать access log", Type: ParamBoolean, Default: false},
 		"maxFileSize":    {Name: "Размер файла в байтах", Type: ParamInteger, Default: 10485760},
 		"maxLogParamLen": {Name: "Максимальная длина лога", Type: ParamInteger, Default: 2048},
 		"maxPostSize":    {Name: "Размер POST в байтах", Type: ParamInteger, Default: 10485760},
-		"lvl_logger":     loggerCombo(),
+		"lvlLogger":      loggerCombo(),
+		"enableCors":     {Name: "Включаем защиту Cors", Type: ParamBoolean, Default: true},
+		"cors":           corsParams(),
+		"enableHelmet":   {Name: "Включаем защиту helmet", Type: ParamBoolean, Default: true, Description: "Helmet: https://www.npmjs.com/package/helmet"},
+		"helmet":         helmetParams(),
+		"sessionStore": {
+			Name: "Хранилище сессий",
+			Type: ParamFormNested,
+			Childs: ParamsInfo{
+				"plugin": {Name: "Плагин хранилища", Type: ParamString, Description: "database — сессии в Postgres, иначе память"},
+				"secret": {Name: "Секрет cookie", Type: ParamPassword},
+				"db": {
+					Name: "Источник данных",
+					Type: ParamFormNested,
+					Childs: ParamsInfo{
+						"dataSource": {Name: "Имя источника сессий", Type: ParamString},
+					},
+				},
+				"cookie": {
+					Name: "Cookie",
+					Type: ParamFormNested,
+					Childs: ParamsInfo{
+						"name":        {Name: "Имя cookie", Type: ParamString, Default: "essence.sid"},
+						"path":        {Name: "Path", Type: ParamString},
+						"domain":      {Name: "Domain", Type: ParamString},
+						"maxAge":      {Name: "Max-Age", Type: ParamInteger},
+						"secure":      {Name: "Secure", Type: ParamBoolean},
+						"httpOnly":    {Name: "HttpOnly", Type: ParamBoolean, Default: true},
+						"partitioned": {Name: "Partitioned", Type: ParamBoolean},
+						"sameSite": {
+							Name: "SameSite", Type: ParamCombo, DisplayField: "ck_id",
+							ValueField: []map[string]string{{"in": "ck_id"}},
+							Records:    []map[string]any{{"ck_id": "LAX"}, {"ck_id": "STRICT"}, {"ck_id": "NONE"}},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+// schedulerBaseParams описывает блокировку задания на записи scheduler.
+func schedulerBaseParams() ParamsInfo {
+	return ParamsInfo{
+		"shedlock": {
+			Name: "Блокировка задания",
+			Type: ParamFormNested,
+			Childs: ParamsInfo{
+				"db": {
+					Name: "Источник данных",
+					Type: ParamFormNested,
+					Childs: ParamsInfo{
+						"dataSource": {Name: "Имя источника Postgres", Type: ParamString},
+					},
+				},
+				"table":        {Name: "Таблица блокировок", Type: ParamString},
+				"idField":      {Name: "Колонка идентификатора", Type: ParamString, Description: "Колонка должна быть UNIQUE"},
+				"hostField":    {Name: "Колонка хоста", Type: ParamString},
+				"dateField":    {Name: "Колонка времени захвата", Type: ParamString},
+				"lockInterval": {Name: "Срок блокировки", Type: ParamString, Default: "5m", Description: "Длительность Go, пусто — 5m"},
+			},
+		},
 	}
 }

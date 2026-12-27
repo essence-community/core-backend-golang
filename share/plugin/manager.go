@@ -116,10 +116,17 @@ func (n *NullInitPlugin) PluginType() PluginType {
 
 // ParamsInfo реализует PluginInit.ParamsInfo
 func (n *NullInitPlugin) ParamsInfo() ParamsInfo {
-	if n.paramsInfo != nil {
-		return n.paramsInfo
+	info := n.paramsInfo
+	if info == nil {
+		info = BaseParams(n.pluginType)
 	}
-	return BaseParams(n.pluginType)
+	if n.pluginType == SchedulerPluginType {
+		return withSchedulerParams(info)
+	}
+	if n.pluginType == ContextPluginType {
+		return withContextParams(info)
+	}
+	return info
 }
 
 // SetParamsInfo задаёт своё описание параметров класса.

@@ -10,7 +10,7 @@ Go workspace `1.26.10` (`go.work`). HTTP-сервер `ungate` (gin) грузи�
 | --- | --- | --- |
 | `share/` | `share` | Конфиг, сессии, ошибки, `share/db`, `share/plugin`, `share/script`, логгер |
 | `ungate/` | `ungate` | Точка входа, HTTP, загрузка плагинов, кластер, уведомления |
-| `plugins/*` | свой `go.mod` | 35 плагинов: Context, Provider, AuthProvider, Data, Event, Scheduler |
+| `plugins/*` | свой `go.mod` | 36 плагинов: Context, Provider, AuthProvider, Data, Event, Scheduler |
 | `scripts/` | — | Перевод конфигов Node.js в `application.yaml`, упаковка JS-библиотек |
 | `assets/js/` | — | `package.json` библиотек парсера: `lodash`, `moment`, `qs`, `js-yaml`, `uuid` |
 | `example/application.yaml` | — | Пример конфига для `make run` |
@@ -32,6 +32,8 @@ COPY plugins/uspo_integration_data/go.mod plugins/uspo_integration_data/go.sum .
 ```
 
 Плагин, который читает свои ключи конфига, задаёт описание параметров `ParamsInfo` в `params.go` через `SetParamsInfo`. В описание входят только эти ключи, без префикса типа. Класс без своих ключей своё описание не задаёт.
+
+Документация плагинов: `docs/ru/plugins/<имя>.md` и `docs/en/plugins/<имя>.md`, имя — как в YAML и в `var Plugin`. Индексы: `docs/ru/README.md` и `docs/en/README.md`. Источники БД: `docs/ru/datasource.md` и `docs/en/datasource.md`. При изменении плагина, его параметров, поведения или состава плагинов обновить оба языка. Новый плагин — новые файлы в `docs/ru/plugins/` и `docs/en/plugins/` и строки в обоих индексах. Удалённый плагин — убрать файлы и строки индексов. Если меняется корневой `dataSource`, обновить оба файла datasource.
 
 У функции, структуры и типа сразу над объявлением пишется комментарий на русском: что это и зачем.
 

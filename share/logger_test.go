@@ -17,4 +17,14 @@ func TestParseLogLevel(t *testing.T) {
 	if parseLogLevel("bogus") != zapcore.InfoLevel {
 		t.Fatal("bogus")
 	}
+	if parseLogLevel("WARNING") != zap.WarnLevel {
+		t.Fatal("warning")
+	}
+	logger := LoggerWithLevel(zap.NewNop(), "DEBUG")
+	if logger.Level() != zap.DebugLevel {
+		t.Fatalf("level %s", logger.Level())
+	}
+	if LoggerWithLevel(zap.NewNop(), "NOTSET").Level() != zap.NewNop().Level() {
+		t.Fatal("notset")
+	}
 }

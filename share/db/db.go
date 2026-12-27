@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"regexp"
 	"share"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // schemaIdent — допустимое имя схемы: буква или _, дальше буквы, цифры, _, $ и #.
@@ -28,6 +30,41 @@ func schemaFrom(param *share.Config) (string, error) {
 		return "", fmt.Errorf("invalid schema")
 	}
 	return val, nil
+}
+
+// queryTimeoutFrom читает queryTimeout. Число — секунды, строка с единицей — длительность Go.
+// Нет ключа, пустое значение, ноль и отрицательное не ограничивают запрос.
+func queryTimeoutFrom(param *share.Config) time.Duration {
+	if param == nil {
+		return 0
+	}
+	s, ok := param.GetString("queryTimeout")
+	if !ok {
+		return 0
+	}
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0
+	}
+	if n, err := strconv.Atoi(s); err == nil {
+		if n > 0 {
+			return time.Duration(n) * time.Second
+		}
+		return 0
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 {
+		return 0
+	}
+	return d
+}
+
+// withQueryTimeout ставит таймаут контекста, если queryTimeout задан.
+func withQueryTimeout(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	if d <= 0 {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, d)
 }
 
 // schemaPtr возвращает проверенную schema или nil, если ключ пустой.

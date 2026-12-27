@@ -56,6 +56,55 @@ func loadSetting(ctx *plugin.Context, kind, key string) ([]map[string]any, share
 	if recordName != "" {
 		if rec := findRecord(key, recordName); rec != nil {
 			current = paramMap(rec)
+			if kind == "scheduler" {
+				if sub, ok := rec.GetConfig("shedlock"); ok {
+					current["shedlock"] = anyMap(sub.GetAllTree())
+				}
+			}
+			if kind == "context" {
+				if v, ok := rec.GetBool("skipAccessLog"); ok {
+					current["skipAccessLog"] = v
+				}
+				if v, ok := rec.GetInt("maxFileSize"); ok {
+					current["maxFileSize"] = v
+				}
+				if v, ok := rec.GetInt("maxLogParamLen"); ok {
+					current["maxLogParamLen"] = v
+				}
+				if v, ok := rec.GetInt("maxPostSize"); ok {
+					current["maxPostSize"] = v
+				}
+				if v, ok := rec.GetString("lvlLogger"); ok {
+					current["lvlLogger"] = v
+				} else if v, ok := rec.GetString("lvl_logger"); ok {
+					current["lvlLogger"] = v
+				}
+				if sub, ok := rec.GetConfig("sessionStore"); ok {
+					current["sessionStore"] = anyMap(sub.GetAllTree())
+				}
+				if v, ok := rec.GetBool("enableCors"); ok {
+					current["enableCors"] = v
+				}
+				if sub, ok := rec.GetConfig("cors"); ok {
+					current["cors"] = anyMap(sub.GetAllTree())
+				}
+				if v, ok := rec.GetBool("enableHelmet"); ok {
+					current["enableHelmet"] = v
+				}
+				if sub, ok := rec.GetConfig("helmet"); ok {
+					current["helmet"] = anyMap(sub.GetAllTree())
+				} else if raw, ok := current["helmet"].(string); ok {
+					var obj map[string]any
+					if json.Unmarshal([]byte(raw), &obj) == nil && obj != nil {
+						current["helmet"] = obj
+					}
+				} else if raw, ok := rec.GetString("helmet"); ok {
+					var obj map[string]any
+					if json.Unmarshal([]byte(raw), &obj) == nil && obj != nil {
+						current["helmet"] = obj
+					}
+				}
+			}
 		}
 	}
 	initValue := map[string]any{}

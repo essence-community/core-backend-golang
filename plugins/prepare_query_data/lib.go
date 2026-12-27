@@ -34,6 +34,7 @@ var (
 	MATCH_OFFSET   = regexp.MustCompile(`&OFFSET`)
 	MATCH_SORT     = regexp.MustCompile(`&SORT`)
 	MATCH_FILTER   = regexp.MustCompile(`&FILTER`)
+	MATCH_SCHEMA   = regexp.MustCompile(`&SCHEMA`)
 	CHECK_PROPERTY = regexp.MustCompile(`^[A-z0-9_$]{2,30}$`)
 	PATTERN_FILTER = regexp.MustCompile(`\/\x2a##([^\x2a]+)`)
 	NULL_OPERATOR  = []string{"null", "is null", "notnull", "not null", "is not null"}
@@ -172,6 +173,11 @@ func (d *DataPlugin) AfterInitQueryPerform(context *plugin.Context) share.Proces
 		context.Query.HandleMacro(MATCH_OFFSET, strconv.Itoa(val))
 	} else {
 		context.Query.HandleMacro(MATCH_OFFSET, "0")
+	}
+	if conn := context.Query.GetConnection(); conn != nil {
+		if schema := (*conn).GetSchema(); schema != nil {
+			context.Query.HandleMacro(MATCH_SCHEMA, *schema)
+		}
 	}
 	filter := ""
 	if arr, ok := json.GetValueMapArray(d.filterPath); ok {

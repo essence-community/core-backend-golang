@@ -68,6 +68,28 @@ func TestOracleSettings(t *testing.T) {
 		t.Fatalf("configured %+v", got)
 	}
 
+	emptyTimeout := share.NewConfig()
+	emptyTimeout.Set("connectString", "db:1521/svc")
+	emptyTimeout.Set("queryTimeout", "")
+	got, err = oracleSettingsFrom(emptyTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.queryTimeout != 0 {
+		t.Fatalf("empty queryTimeout %+v", got)
+	}
+
+	hourTimeout := share.NewConfig()
+	hourTimeout.Set("connectString", "db:1521/svc")
+	hourTimeout.Set("queryTimeout", "1h")
+	got, err = oracleSettingsFrom(hourTimeout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.queryTimeout != time.Hour {
+		t.Fatalf("duration queryTimeout %+v", got)
+	}
+
 	empty := share.NewConfig()
 	if _, err = oracleSettingsFrom(empty); err == nil {
 		t.Fatal("empty connectString")

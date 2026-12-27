@@ -1,5 +1,7 @@
 # Core Backend Go
 
+Русский | [English](README.en.md)
+
 HTTP-шлюз `ungate` на Go. Плагины собираются как `.so` и подключаются из каталога рядом с бинарником. Конфигурация — YAML, доступ к БД — через `share/db`.
 
 ## Возможности
@@ -27,6 +29,8 @@ core-backend-go/
 ```
 
 Плагины грузятся из `<каталог исполняемого файла>/plugin/*.so`. Имя файла — имя папки модуля. Имя плагина в YAML и в `var Plugin` суффикс папки не содержит.
+
+Описание каждого плагина: [`docs/ru/README.md`](docs/ru/README.md).
 
 ## Требования
 
@@ -75,7 +79,7 @@ docker run --rm -p 8080:8080 \
 
 ## Конфиг
 
-Рабочий пример: `example/application.yaml`. Ключи плагина без префиксов `cv`/`cn`/`cl`.
+Рабочий пример: `example/application.yaml`. Ключи плагина без префиксов `cv`/`cn`/`cl`. Источники БД — список `dataSource`, описание: [`docs/ru/datasource.md`](docs/ru/datasource.md).
 
 Старые конфиги Node.js (`t_context`, `t_providers`, `t_plugins`, `t_events`, `t_schedulers`, `t_servers`, плюс TOML/JSON) переводятся скриптами. Одинаковые подключения БД сводятся в один datasource. `CoreAuthPG` и `CoreAuthOracle` становятся `core_auth`, `TokenBearerAuth` — `keycloak_auth` с `isTokenBearer`, `AuthCrmWs` — `crm_ws_auth`, `PqAddedDefaultPaginationAndFilter` — `default_pagination`.
 

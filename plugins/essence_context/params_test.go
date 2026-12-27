@@ -7,7 +7,7 @@ import (
 
 func TestParamsInfo(t *testing.T) {
 	info := Plugin.ParamsInfo()
-	for _, key := range []string{"db", "enableCache", "getSysSettings", "headerPrefixSetting"} {
+	for _, key := range []string{"db", "enableCache", "headerPrefixSetting", "sessionStore", "skipAccessLog", "enableCors", "cors", "enableHelmet", "helmet", "maxFileSize", "maxLogParamLen", "maxPostSize", "lvlLogger"} {
 		item, ok := info[key]
 		if !ok {
 			t.Fatalf("нет ключа %s", key)
@@ -16,7 +16,7 @@ func TestParamsInfo(t *testing.T) {
 			t.Fatalf("пустое описание %s", key)
 		}
 	}
-	if len(info) != 4 {
+	if len(info) != 13 {
 		t.Fatalf("ключей %d", len(info))
 	}
 

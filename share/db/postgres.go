@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"share"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,11 +17,12 @@ import (
 )
 
 type Postgres struct {
-	Pool   *pgxpool.Pool
-	dbType DBType
-	name   string
-	param  *share.Config
-	schema *string
+	Pool         *pgxpool.Pool
+	dbType       DBType
+	name         string
+	param        *share.Config
+	schema       *string
+	queryTimeout time.Duration
 }
 
 // GetParam implements DataSource.
@@ -31,7 +33,9 @@ func (p *Postgres) GetParam() *share.Config {
 // Ping implements DataSource.
 // Subtle: this method shadows the method (Pool).Ping of Postgres.Pool.
 func (p *Postgres) Ping() bool {
-	if err := p.Pool.Ping(context.Background()); err != nil {
+	ctx, cancel := withQueryTimeout(context.Background(), p.queryTimeout)
+	defer cancel()
+	if err := p.Pool.Ping(ctx); err != nil {
 		return false
 	}
 	return true
@@ -39,10 +43,11 @@ func (p *Postgres) Ping() bool {
 
 type PostgresConnection struct {
 	*pgxpool.Conn
-	tx     pgx.Tx
-	dbType DBType
-	name   string
-	schema *string
+	tx           pgx.Tx
+	dbType       DBType
+	name         string
+	schema       *string
+	queryTimeout time.Duration
 }
 
 var MATCH_PARAM = regexp.MustCompile(`(--.*?$)|(\/\*[\s\S]*?\*\/)|('[^']*?')|("[^"]*?")|(::?)([a-zA-Z0-9_]+)`)
@@ -75,7 +80,22 @@ func (p *PostgresConnection) HandleResultWithQuery(context context.Context, quer
 	if p.tx != nil {
 		conn = p.tx.Conn()
 	}
-	return handleResultWithQuery(context, conn, query, option)
+	ctx, cancel := withQueryTimeout(context, p.queryTimeout)
+	res, err := handleResultWithQuery(ctx, conn, query, option)
+	if err != nil {
+		cancel()
+		return res, err
+	}
+	out := NewResultConnection()
+	out.Metadata = res.Metadata
+	go func() {
+		defer cancel()
+		defer close(out.Result)
+		for val := range res.Result {
+			out.Result <- val
+		}
+	}()
+	return out, nil
 }
 
 func (p *PostgresConnection) HandleSingleWithQuery(context context.Context, query Query, option OptionHandler) (res map[string]any, ok bool, err error) {
@@ -84,7 +104,9 @@ func (p *PostgresConnection) HandleSingleWithQuery(context context.Context, quer
 		conn = p.tx.Conn()
 	}
 
-	arr, err := handleArrayWithQuery(context, conn, query, option)
+	ctx, cancel := withQueryTimeout(context, p.queryTimeout)
+	defer cancel()
+	arr, err := handleArrayWithQuery(ctx, conn, query, option)
 
 	if err != nil {
 		return
@@ -104,7 +126,9 @@ func (p *PostgresConnection) HandleArrayWithQuery(context context.Context, query
 	if p.tx != nil {
 		conn = p.tx.Conn()
 	}
-	return handleArrayWithQuery(context, conn, query, option)
+	ctx, cancel := withQueryTimeout(context, p.queryTimeout)
+	defer cancel()
+	return handleArrayWithQuery(ctx, conn, query, option)
 }
 
 // Release implements Connection.
@@ -144,10 +168,11 @@ func (p *Postgres) GetConnection() (Connection, error) {
 		return nil, err
 	}
 	return &PostgresConnection{
-		Conn:   conn,
-		dbType: p.dbType,
-		name:   p.name,
-		schema: p.schema,
+		Conn:         conn,
+		dbType:       p.dbType,
+		name:         p.name,
+		schema:       p.schema,
+		queryTimeout: p.queryTimeout,
 	}, nil
 }
 
@@ -161,22 +186,26 @@ func (p *Postgres) GetType() DBType {
 // HandleResultWithQuery implements DataSource.
 func (p *Postgres) HandleResultWithQuery(context context.Context, query Query, option OptionHandler) (res *ResultConnection, err error) {
 	res = NewResultConnection()
-	conn, e := p.Pool.Acquire(context)
+	ctx, cancel := withQueryTimeout(context, p.queryTimeout)
+	conn, e := p.Pool.Acquire(ctx)
 
 	if e != nil {
+		cancel()
 		res.AsyncReadResult()
 		err = e
 		return
 	}
 
-	dsRes, e := handleResultWithQuery(context, conn.Conn(), query, option)
+	dsRes, e := handleResultWithQuery(ctx, conn.Conn(), query, option)
 	if e != nil {
+		cancel()
 		err = e
 		conn.Release()
 		return
 	}
 	res.Metadata = dsRes.Metadata
 	go func() {
+		defer cancel()
 		for val := range dsRes.Result {
 			res.Result <- val
 		}
@@ -188,14 +217,16 @@ func (p *Postgres) HandleResultWithQuery(context context.Context, query Query, o
 
 // HandleArrayWithQuery implements DataSource.
 func (p *Postgres) HandleArrayWithQuery(context context.Context, query Query, option OptionHandler) (res []map[string]any, err error) {
-	conn, err := p.Pool.Acquire(context)
+	ctx, cancel := withQueryTimeout(context, p.queryTimeout)
+	defer cancel()
+	conn, err := p.Pool.Acquire(ctx)
 
 	if err != nil {
 		return
 	}
 	defer conn.Release()
 
-	res, err = handleArrayWithQuery(context, conn.Conn(), query, option)
+	res, err = handleArrayWithQuery(ctx, conn.Conn(), query, option)
 
 	if err != nil {
 		return
@@ -206,14 +237,16 @@ func (p *Postgres) HandleArrayWithQuery(context context.Context, query Query, op
 
 // HandleSingleWithQuery implements DataSource.
 func (p *Postgres) HandleSingleWithQuery(context context.Context, query Query, option OptionHandler) (res map[string]any, ok bool, err error) {
-	conn, err := p.Pool.Acquire(context)
+	ctx, cancel := withQueryTimeout(context, p.queryTimeout)
+	defer cancel()
+	conn, err := p.Pool.Acquire(ctx)
 
 	if err != nil {
 		return
 	}
 	defer conn.Release()
 
-	arr, err := handleArrayWithQuery(context, conn.Conn(), query, option)
+	arr, err := handleArrayWithQuery(ctx, conn.Conn(), query, option)
 
 	if err != nil {
 		return
@@ -439,10 +472,11 @@ func NewPostgres(name string, param *share.Config) (DataSource, error) {
 		return nil, err
 	}
 	return &Postgres{
-		Pool:   pool,
-		dbType: PostgresType,
-		name:   name,
-		param:  param,
-		schema: schema,
+		Pool:         pool,
+		dbType:       PostgresType,
+		name:         name,
+		param:        param,
+		schema:       schema,
+		queryTimeout: queryTimeoutFrom(param),
 	}, nil
 }

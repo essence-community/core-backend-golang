@@ -62,7 +62,7 @@ func HandleProvider(context *plugin.Context, rctx *RouterContext) (res *share.Re
 		return
 	}
 	ppl := pl.ProviderPlugin
-	context.Logger = context.Logger.With(zap.String("provider_plugin", ppl.Name()))
+	context.Logger = share.LoggerWithLevel(context.Logger, providerLoggerLevel(context.ProviderName)).With(zap.String("provider_plugin", ppl.Name()))
 	for _, dpl := range pls {
 		context.Logger.Log(share.TraceLevel, "Run BeforeInitQueryPerform", zap.String("data_plugin", dpl.Name()))
 		err = dpl.BeforeInitQueryPerform(context)
@@ -177,7 +177,7 @@ func HandleError(pls []plugin.DataPlugin, context *plugin.Context, inerr error) 
 func HandleAuthProvider(context *plugin.Context, rctx *RouterContext, pl plugin.AuthProviderPlugin) (res *share.Result, err error) {
 	var sess *share.Session
 	var pls []plugin.DataPlugin
-	context.Logger = context.Logger.With(zap.String("provider_plugin", pl.Name()))
+	context.Logger = share.LoggerWithLevel(context.Logger, providerLoggerLevel(context.ProviderName)).With(zap.String("provider_plugin", pl.Name()))
 	pls, err = getDataPlugin(context, rctx)
 	if err != nil {
 		return

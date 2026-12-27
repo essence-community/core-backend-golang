@@ -17,7 +17,7 @@ func TestParamsInfo(t *testing.T) {
 		}
 	}
 
-	if _, ok := info["defaultNeedSession"]; !ok {
+	if _, ok := info["lvlLogger"]; !ok {
 		t.Fatal("нет базового поля провайдера")
 	}
 }

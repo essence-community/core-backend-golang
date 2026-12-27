@@ -17,7 +17,10 @@ func TestParamsInfo(t *testing.T) {
 		}
 	}
 
-	if _, ok := info["attachmentType"]; !ok {
+	if _, ok := info["maxPostSize"]; !ok {
 		t.Fatal("нет базового поля контекста")
+	}
+	if _, ok := info["attachmentType"]; ok {
+		t.Fatal("attachmentType")
 	}
 }

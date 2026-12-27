@@ -159,15 +159,20 @@ type AuthProvider struct {
 }
 
 type RouterContext struct {
-	ContextPlugin plugin.ContextPlugin
-	SessionStore  SessionStore
-	MaxPostSize   int64
-	DataPlugin    []DataPlugin
-	AuthProvider  []AuthProvider
-	TimeZone      *time.Location
-	DateFormat    string
-	HiddenParam   []string
-	SkipAccessLog bool
+	ContextPlugin  plugin.ContextPlugin
+	SessionStore   SessionStore
+	MaxPostSize    int64
+	MaxFileSize    int64
+	MaxLogParamLen int
+	LoggerLevel    string
+	DataPlugin     []DataPlugin
+	AuthProvider   []AuthProvider
+	TimeZone       *time.Location
+	DateFormat     string
+	HiddenParam    []string
+	SkipAccessLog  bool
+	Helmet         *helmetHeaders
+	Cors           *corsConfig
 }
 
 func readBodyToByte(body io.Reader, maxPostSize int64) (data []byte, err error) {
@@ -379,16 +384,27 @@ func LoadRouterContext(router *gin.Engine) error {
 			if val, ok := conf.GetStringArray("hiddenParam"); ok {
 				rctx.HiddenParam = val
 			}
-			if val, ok := conf.GetString("maxPostSize"); ok {
-				rctx.MaxPostSize = int64(utils.ParseSize(val, 10<<20))
-			}
+			rctx.MaxPostSize = contextLimit(conf, "maxPostSize", 10<<20)
+			rctx.MaxFileSize = contextLimit(conf, "maxFileSize", 10<<20)
+			rctx.MaxLogParamLen = int(contextLimit(conf, "maxLogParamLen", 2048))
+			rctx.LoggerLevel = contextLoggerLevel(conf)
 			if val, ok := conf.GetString("timeZone"); ok {
 				rctx.TimeZone, _ = time.LoadLocation(val)
 			}
 			if val, ok := conf.GetString("dateFormat"); ok {
 				rctx.DateFormat = val
 			}
+			helmet, err := loadHelmet(conf)
+			if err != nil {
+				return err
+			}
+			rctx.Helmet = helmet
+			rctx.Cors = loadCors(conf)
 			router.Any(path, func(ctx *gin.Context) {
+				if rctx.Cors.handle(ctx) {
+					return
+				}
+				rctx.Helmet.apply(ctx.Writer.Header())
 				res, context, err := HandleContext(ctx, &rctx)
 				if err != nil {
 					if e, ok := err.(share.ProcessError); ok {
@@ -428,7 +444,7 @@ func NewContext(ctx *gin.Context, routerContext *RouterContext) (*plugin.Context
 	context.SessionStore = routerContext.SessionStore.SessionStore
 	context.TimeZone = routerContext.TimeZone
 	context.DateFormat = routerContext.DateFormat
-	context.Logger = context.Logger.With(zap.String("context_plugin", routerContext.ContextPlugin.Name()))
+	context.Logger = share.LoggerWithLevel(context.Logger, routerContext.LoggerLevel).With(zap.String("context_plugin", routerContext.ContextPlugin.Name()))
 	for key, val := range ctx.Request.URL.Query() {
 		if len(val) == 1 {
 			context.Params[key] = val[0]
@@ -479,6 +495,11 @@ func NewContext(ctx *gin.Context, routerContext *RouterContext) (*plugin.Context
 				}
 			}
 			for key, val := range ctx.Request.MultipartForm.File {
+				for _, file := range val {
+					if routerContext.MaxFileSize > 0 && file.Size > routerContext.MaxFileSize {
+						return nil, fmt.Errorf("upload file too large")
+					}
+				}
 				if len(val) == 1 {
 					context.Params[key] = val[0]
 					context.Params[key+share.UPLOAD_FILE_NAME_SUFFIX] = val[0].Filename
@@ -591,7 +612,11 @@ func accessLog(context *plugin.Context, rctx *RouterContext) {
 					conf.Set(key, "***")
 				}
 			}
-			fields = append(fields, zap.String("params", conf.GetAllTreeJson()))
+			params := conf.GetAllTreeJson()
+			if rctx.MaxLogParamLen > 0 && len(params) > rctx.MaxLogParamLen {
+				params = params[:rctx.MaxLogParamLen] + "..."
+			}
+			fields = append(fields, zap.String("params", params))
 		}
 		context.Logger.Info("access", fields...)
 	}()
@@ -679,4 +704,68 @@ func HandleContext(ctx *gin.Context, rctx *RouterContext) (res *share.Result, co
 		res = r
 	}
 	return
+}
+
+// contextLimit читает лимит с записи context. Старый ключ в parameter тоже принимается.
+// Нет значения — значение по умолчанию.
+func contextLimit(conf *share.Config, key string, fallback int64) int64 {
+	if conf == nil {
+		return fallback
+	}
+	if v, ok := conf.GetInt(key); ok && v > 0 {
+		return int64(v)
+	}
+	if param, ok := conf.GetConfig("parameter"); ok {
+		if v, ok := param.GetInt(key); ok && v > 0 {
+			return int64(v)
+		}
+	}
+	return fallback
+}
+
+// contextLoggerLevel читает lvlLogger с записи context. Старый ключ lvl_logger и parameter тоже принимаются.
+func contextLoggerLevel(conf *share.Config) string {
+	if conf == nil {
+		return ""
+	}
+	if v, ok := conf.GetString("lvlLogger"); ok && v != "" {
+		return v
+	}
+	if v, ok := conf.GetString("lvl_logger"); ok && v != "" {
+		return v
+	}
+	return pluginLoggerLevel(conf)
+}
+
+// pluginLoggerLevel читает lvlLogger из parameter записи.
+func pluginLoggerLevel(conf *share.Config) string {
+	if conf == nil {
+		return ""
+	}
+	if param, ok := conf.GetConfig("parameter"); ok {
+		if v, ok := param.GetString("lvlLogger"); ok && v != "" {
+			return v
+		}
+		if v, ok := param.GetString("lvl_logger"); ok && v != "" {
+			return v
+		}
+	}
+	if v, ok := conf.GetString("lvlLogger"); ok && v != "" {
+		return v
+	}
+	return ""
+}
+
+// providerLoggerLevel читает lvlLogger провайдера по имени экземпляра.
+func providerLoggerLevel(name string) string {
+	arr, ok := share.GetConfig().GetConfigArray("plugin.provider")
+	if !ok {
+		return ""
+	}
+	for _, conf := range arr {
+		if n, ok := conf.GetString("name"); ok && n == name {
+			return pluginLoggerLevel(conf)
+		}
+	}
+	return ""
 }

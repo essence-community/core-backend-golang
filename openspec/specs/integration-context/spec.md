@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Один контекст интеграции находит интерфейс по имени query, проверяет доступ и готовит тело query по типу источника: Postgres или Oracle.
+Один контекст интеграции находит интерфейс по имени query и проверяет доступ. Обход родителей в тело query он не записывает.
 
 ## Requirements
 
@@ -83,19 +83,14 @@
 - **WHEN** тип `select`, действие запроса `auth` и сессии нет
 - **THEN** проверка `cn_action` пропускается, но запрос остаётся помеченным как требующий сессию
 
-### Requirement: Тело query по типу источника
+### Requirement: Тело query
 
-Кроме попадания в снимок строки `auth`, контекст SHALL записать обход `s_it.t_interface` от `ck_id` вверх по `ck_parent`. Postgres — рекурсивный CTE, порядок по `lvl` DESC. Oracle — `START WITH upper(ck_id) = upper(:ck_query)`, `CONNECT BY ck_id = PRIOR ck_parent`, `ORDER BY level DESC`. Для `auth` из снимка тело SHALL быть `cc_request`.
+Кроме попадания в снимок строки `auth`, контекст SHALL оставить тело query пустым. Обход `s_it.t_interface` контекст SHALL NOT записывать. Для `auth` из снимка тело SHALL быть `cc_request`.
 
 #### Scenario: Обычный интерфейс из снимка
 
 - **WHEN** снимок содержит интерфейс не типа `auth`
-- **THEN** тело query — обход родителей своего типа источника, а не `cc_request`
-
-#### Scenario: Postgres и Oracle обходят одних родителей
-
-- **WHEN** одна и та же цепочка `ck_parent` запрошена на postgres и на oracle
-- **THEN** оба тела идут от найденного `ck_id` вверх по `ck_parent`, Postgres через рекурсивный CTE, Oracle через `CONNECT BY`
+- **THEN** тело query пустое, а не `cc_request` и не обход родителей
 
 #### Scenario: Auth из снимка
 
@@ -105,12 +100,12 @@
 #### Scenario: Auth без снимка
 
 - **WHEN** `disableCache` равен `true` и тип интерфейса `auth`
-- **THEN** тело query — обход родителей, а не `cc_request`
+- **THEN** тело query пустое, а не `cc_request`
 
 #### Scenario: Повтор auth после промаха
 
 - **WHEN** строки `auth` не было в снимке, база её вернула, и то же имя запрашивают снова
-- **THEN** первый вызов готовит обход родителей, второй подставляет `cc_request`
+- **THEN** первый вызов оставляет тело пустым, второй подставляет `cc_request`
 
 ### Requirement: Снимок интерфейсов
 

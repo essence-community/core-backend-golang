@@ -84,6 +84,14 @@ const PLUGIN_MAP = {
   corepgintegrationcontext: "integration_context",
   coreoracleintegrationcontext: "integration_context",
   integration_context: "integration_context",
+  corepgintegration: "integration",
+  coreoracleintegration: "integration",
+  "core-pg-integration": "integration",
+  "core-oracle-integration": "integration",
+  core_pg_integration: "integration",
+  core_oracle_integration: "integration",
+  integration: "integration",
+  integration_provider: "integration",
   checkessenceupdatepg: "check_essence_update",
   checkessenceupdate: "check_essence_update",
   check_essence_update: "check_essence_update",
@@ -126,6 +134,7 @@ const DB_PLUGINS = new Set([
   "pko_auth",
   "essence",
   "integration_context",
+  "integration",
   "core_localization",
   "core_semaphore",
   "core_notification",
@@ -257,7 +266,8 @@ function renameTree(value) {
 
 function mapPlugin(name) {
   const raw = String(name || "").trim();
-  const mapped = PLUGIN_MAP[raw.toLowerCase()];
+  const key = raw.toLowerCase();
+  const mapped = PLUGIN_MAP[key] || PLUGIN_MAP[key.replace(/[-_]/g, "")];
   if (mapped) return mapped;
   warn(`неизвестное имя плагина ${JSON.stringify(raw)}, оставлено как есть`);
   return raw;
@@ -373,14 +383,20 @@ class DataSources {
     this.names.add(name);
     this.byId.set(ident, name);
     const item = {name, type: spec.type};
-    if (spec.type === "oracle") item.connectString = spec.connectString;
-    else item.url = spec.url;
-    if (spec.username) item.username = spec.username;
+    if (spec.type === "oracle") {
+      item.connectString = spec.connectString;
+      if (spec.username) item.user = spec.username;
+    } else {
+      item.url = spec.url;
+      if (spec.username) item.username = spec.username;
+    }
     if (spec.password != null && spec.password !== "") item.password = spec.password;
     if (spec.schema) item.schema = spec.schema;
-    if (spec.maxPool != null) item.maxPool = spec.maxPool;
-    if (spec.minPool != null) item.minPool = spec.minPool;
-    if (spec.queryTimeout != null && spec.queryTimeout !== "") item.queryTimeout = spec.queryTimeout;
+    const [poolMax, poolMin] = poolKeys(spec.type);
+    if (spec.maxPool != null) item[poolMax] = spec.maxPool;
+    if (spec.minPool != null) item[poolMin] = spec.minPool;
+    const timeout = queryTimeoutValue(spec.queryTimeout);
+    if (timeout != null) item.queryTimeout = timeout;
     this.items.push(item);
     return name;
   }
@@ -393,16 +409,72 @@ function identity(spec) {
   return ["postgresql", spec.url || "", spec.username || "", spec.password || "", spec.schema || ""].join("\0");
 }
 
+function poolKeys(dbType) {
+  return dbType === "oracle" ? ["poolMax", "poolMin"] : ["maxPool", "minPool"];
+}
+
+const DURATION_UNITS = {
+  ns: 1e-9,
+  us: 1e-6,
+  "µs": 1e-6,
+  "μs": 1e-6,
+  ms: 1e-3,
+  s: 1,
+  m: 60,
+  h: 3600,
+};
+const DURATION_PART = /^(\d+(?:\.\d+)?)(ns|us|µs|μs|ms|s|m|h)/;
+
+function queryTimeoutSeconds(value) {
+  if (typeof value === "boolean" || value == null) return null;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  const text = String(value).trim();
+  if (!text) return null;
+  if (/^[+-]?\d+(\.\d+)?$/.test(text)) return Number(text);
+  const sign = text.startsWith("-") ? -1 : 1;
+  let rest = text[0] === "+" || text[0] === "-" ? text.slice(1) : text;
+  if (!rest) return null;
+  let total = 0;
+  let matched = false;
+  while (rest) {
+    const match = DURATION_PART.exec(rest);
+    if (!match) return null;
+    matched = true;
+    total += Number(match[1]) * DURATION_UNITS[match[2]];
+    rest = rest.slice(match[0].length);
+  }
+  return matched ? sign * total : null;
+}
+
+function queryTimeoutValue(value) {
+  if (value == null || value === "") return null;
+  if (typeof value === "string" && !value.trim()) return null;
+  return value;
+}
+
+function mergeQueryTimeout(current, incoming) {
+  incoming = queryTimeoutValue(incoming);
+  if (incoming == null) return queryTimeoutValue(current);
+  current = queryTimeoutValue(current);
+  if (current == null) return incoming;
+  const left = queryTimeoutSeconds(current);
+  const right = queryTimeoutSeconds(incoming);
+  if (left == null) return right != null ? incoming : current;
+  if (right == null) return current;
+  return right > left ? incoming : current;
+}
+
 function mergePool(current, spec) {
+  const [poolMax, poolMin] = poolKeys(current.type || spec.type);
   if (spec.maxPool != null) {
-    current.maxPool = Math.max(Number(current.maxPool || 0), Number(spec.maxPool));
+    current[poolMax] = Math.max(Number(current[poolMax] || 0), Number(spec.maxPool));
   }
   if (spec.minPool != null) {
-    current.minPool = current.minPool == null ? Number(spec.minPool) : Math.min(Number(current.minPool), Number(spec.minPool));
+    current[poolMin] = current[poolMin] == null ? Number(spec.minPool) : Math.min(Number(current[poolMin]), Number(spec.minPool));
   }
-  if (spec.queryTimeout != null && spec.queryTimeout !== "") {
-    current.queryTimeout = current.queryTimeout == null ? spec.queryTimeout : Math.max(Number(current.queryTimeout), Number(spec.queryTimeout));
-  }
+  const timeout = mergeQueryTimeout(current.queryTimeout, spec.queryTimeout);
+  if (timeout == null) delete current.queryTimeout;
+  else current.queryTimeout = timeout;
 }
 
 function uniqueName(hint, used) {
@@ -626,8 +698,26 @@ function convertUserInfoMap(params) {
   return params;
 }
 
+function helmetConfig(raw) {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw;
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    } catch (err) {
+      return {};
+    }
+  }
+  return {};
+}
+
 function convertParameter(raw, pluginName, rawPlugin, sources) {
   let params = renameTree(parseParams(raw));
+  delete params.defaultUseMacros;
+  if (Object.prototype.hasOwnProperty.call(params, "lvl_logger")) {
+    if (!Object.prototype.hasOwnProperty.call(params, "lvlLogger")) params.lvlLogger = params.lvl_logger;
+    delete params.lvl_logger;
+  }
   if (pluginName === "mock_auth") params = convertMockAuth(params);
   if (pluginName === "mock_auth" && params.users != null) params.users = convertUsers(params.users);
   if (pluginName === "essence" && Object.prototype.hasOwnProperty.call(params, "disableCache")) {
@@ -688,7 +778,31 @@ function convertContext(row, sources) {
     plugin: pluginName,
   };
   const store = sessionStore(params, sources);
+  delete params.paramSession;
+  delete params.attachmentType;
   if (store) item.sessionStore = store;
+  for (const key of ["maxFileSize", "maxLogParamLen", "maxPostSize", "lvlLogger"]) {
+    if (Object.prototype.hasOwnProperty.call(params, key)) {
+      item[key] = params[key];
+      delete params[key];
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(params, "enableCors")) {
+    item.enableCors = params.enableCors;
+    delete params.enableCors;
+  }
+  if (Object.prototype.hasOwnProperty.call(params, "cors")) {
+    item.cors = params.cors;
+    delete params.cors;
+  }
+  if (Object.prototype.hasOwnProperty.call(params, "enableHelmet")) {
+    item.enableHelmet = params.enableHelmet;
+    delete params.enableHelmet;
+  }
+  if (Object.prototype.hasOwnProperty.call(params, "helmet") || Object.prototype.hasOwnProperty.call(item, "enableHelmet")) {
+    item.helmet = helmetConfig(params.helmet);
+    delete params.helmet;
+  }
   item.parameter = params;
   return item;
 }
@@ -702,7 +816,11 @@ function convertProvider(row, sources) {
   };
   if (row.ck_context) item.context = row.ck_context;
   if (Object.prototype.hasOwnProperty.call(row, "cl_autoload") && !asBool(row.cl_autoload)) item.disable = true;
-  item.parameter = convertParameter(row.cct_params, pluginName, String(rawPlugin || ""), sources);
+  const params = convertParameter(row.cct_params, pluginName, String(rawPlugin || ""), sources);
+  for (const key of ["defaultNeedSession", "defaultType", "needSession", "type", "useMacros"]) {
+    delete params[key];
+  }
+  item.parameter = params;
   return item;
 }
 
@@ -732,6 +850,53 @@ function convertEvent(row, sources) {
   };
 }
 
+const SHEDLOCK_KEYS = ["table", "idField", "hostField", "dateField", "lockInterval"];
+
+function lockInterval(value) {
+  if (typeof value === "boolean" || value == null) return value;
+  if (typeof value === "number" && Number.isFinite(value)) return `${value}s`;
+  const text = String(value).trim();
+  if (/^\d+(\.\d+)?$/.test(text)) return `${text}s`;
+  return text;
+}
+
+function shedlockBlock(raw, sources, pluginName, rawPlugin) {
+  if (raw == null || raw === "") return null;
+  if (typeof raw === "string") {
+    const text = raw.trim();
+    if (!text) return null;
+    try {
+      raw = JSON.parse(text);
+    } catch (err) {
+      warn("shedlock не JSON, секция пропущена");
+      return null;
+    }
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const block = renameTree(raw);
+  const out = {};
+  const db = block.db;
+  let connect = null;
+  let specParams = block;
+  if (db && typeof db === "object" && !Array.isArray(db)) {
+    connect = db.connectString;
+    specParams = db;
+    if (db.dataSource) out.db = {dataSource: db.dataSource};
+  } else if (typeof db === "string" && db.trim()) {
+    out.db = {dataSource: db.trim()};
+  }
+  if (!connect) connect = block.connectString;
+  if (connect && !out.db) {
+    const spec = parseConnect(String(connect), specParams, pluginIsOracle(pluginName, rawPlugin, String(connect)));
+    out.db = {dataSource: sources.add(spec)};
+  }
+  for (const key of SHEDLOCK_KEYS) {
+    if (block[key] == null || block[key] === "") continue;
+    out[key] = key === "lockInterval" ? lockInterval(block[key]) : block[key];
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 function convertScheduler(row, sources) {
   const rawPlugin = row.ck_d_plugin;
   const pluginName = mapPlugin(rawPlugin);
@@ -741,7 +906,13 @@ function convertScheduler(row, sources) {
     enable: asBool(row.cl_enable == null ? true : row.cl_enable),
   };
   if (row.cv_cron) item.cron = row.cv_cron;
-  item.parameter = convertParameter(row.cct_params, pluginName, String(rawPlugin || ""), sources);
+  const params = convertParameter(row.cct_params, pluginName, String(rawPlugin || ""), sources);
+  let rawLock = row.shedlock != null ? row.shedlock : row.cct_shedlock;
+  if (rawLock == null || rawLock === "") rawLock = params.shedlock;
+  delete params.shedlock;
+  const lock = shedlockBlock(rawLock, sources, pluginName, String(rawPlugin || ""));
+  if (lock) item.shedlock = lock;
+  item.parameter = params;
   return item;
 }
 

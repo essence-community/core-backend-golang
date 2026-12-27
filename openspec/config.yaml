@@ -9,6 +9,7 @@ context: |
   Новый плагин: модуль в plugins/, запись в go.work, экспорт var Plugin. Тип: Provider, AuthProvider, Context, Data, Event или Scheduler. Заготовка: plugin.NewNullInit*. После создания плагина в Dockerfile добавить COPY plugins/<папка>/go.mod plugins/<папка>/go.sum ./plugins/<папка>/, например COPY plugins/uspo_integration_data/go.mod plugins/uspo_integration_data/go.sum ./plugins/uspo_integration_data/.
   Папка plugins/<name> оканчивается на суффикс типа, если его ещё нет: _provider, _context, _event, _data, _scheduler. У AuthProvider суффикс _provider или _auth_provider. Имя плагина в YAML и в var Plugin этим суффиксом не меняется.
   Плагин, который читает свои ключи конфига, задаёт описание параметров ParamsInfo в params.go через SetParamsInfo. В описание входят только эти ключи, без префикса типа. Класс без своих ключей своё описание не задаёт.
+  Документация плагинов: docs/ru/plugins/<имя>.md и docs/en/plugins/<имя>.md, имя как в YAML и в var Plugin. Индексы docs/ru/README.md и docs/en/README.md. Источники БД: docs/ru/datasource.md и docs/en/datasource.md. При изменении плагина, его параметров, поведения или состава плагинов обновлять оба языка. Новый плагин — новые файлы документации и строки в обоих индексах. Удалённый плагин — убрать файлы и строки индексов. Изменение корневого dataSource — обновить оба файла datasource.
   У функции, структуры и типа сразу над объявлением пишется комментарий на русском: что это и зачем.
   Имена колонок, индексов и Postgres-пакетов — по AGENTS.md (правила из .cursor/rules). Глобы, которых ещё нет в дереве, действуют, когда такие файлы появляются.
   Артефакты OpenSpec писать на русском. Идентификаторы кода не переводить.
@@ -19,6 +20,7 @@ rules:
     - Не предлагать новый логгер, ORM или фреймворк плагинов
     - Явно написать, что вне скоупа
     - Для плагина с ключами конфига указать описание параметров ParamsInfo
+    - При изменении плагина указать обновление docs/ru и docs/en
   specs:
     - Сценарии на русском
     - Требования про SQL и модели сверять с разделом правил в AGENTS.md
@@ -30,6 +32,7 @@ rules:
     - "Проверка: go test в затронутом модуле"
     - Плагин с ключами конфига добавляет описание ParamsInfo в params.go
     - У новой функции, структуры и типа есть комментарий-описание
+    - При изменении плагина обновить docs/ru/plugins и docs/en/plugins, индексы docs/ru/README.md и docs/en/README.md; при изменении dataSource — docs/ru/datasource.md и docs/en/datasource.md
 
 operations:
   apply:
@@ -38,6 +41,8 @@ operations:
       - Повторять стиль пакета, который меняешь
       - Описание параметров плагина писать в params.go и задавать через SetParamsInfo
       - К функции, структуре и типу писать комментарий на русском сразу над объявлением
+      - При изменении плагина обновить документацию docs/ru и docs/en
   archive:
     guidance:
       - В спеке оставить фактическое поведение, а не план
+      - Документация docs/ru и docs/en должна совпадать с фактическим поведением плагинов

@@ -18,6 +18,7 @@ use (
 	./plugins/grid_to_excel_data
 	./plugins/grpc_transform_proxy_provider
 	./plugins/integration_context
+	./plugins/integration_provider
 	./plugins/json_row_column_extractor_data
 	./plugins/keycloak_auth_auth_provider
 	./plugins/mock_auth_provider

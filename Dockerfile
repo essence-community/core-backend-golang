@@ -26,6 +26,7 @@ COPY plugins/extractor_file_to_json_data/go.mod plugins/extractor_file_to_json_d
 COPY plugins/grid_to_excel_data/go.mod plugins/grid_to_excel_data/go.sum ./plugins/grid_to_excel_data/
 COPY plugins/grpc_transform_proxy_provider/go.mod plugins/grpc_transform_proxy_provider/go.sum ./plugins/grpc_transform_proxy_provider/
 COPY plugins/integration_context/go.mod plugins/integration_context/go.sum ./plugins/integration_context/
+COPY plugins/integration_provider/go.mod plugins/integration_provider/go.sum ./plugins/integration_provider/
 COPY plugins/json_row_column_extractor_data/go.mod plugins/json_row_column_extractor_data/go.sum ./plugins/json_row_column_extractor_data/
 COPY plugins/keycloak_auth_auth_provider/go.mod plugins/keycloak_auth_auth_provider/go.sum ./plugins/keycloak_auth_auth_provider/
 COPY plugins/mock_auth_provider/go.mod plugins/mock_auth_provider/go.sum ./plugins/mock_auth_provider/

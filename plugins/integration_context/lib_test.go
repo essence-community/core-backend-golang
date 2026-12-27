@@ -195,14 +195,8 @@ func TestBodyAndSnapshot(t *testing.T) {
 		if len(ds.calls) != n {
 			t.Fatal("hit queried")
 		}
-		if typ == db.PostgresType && !strings.Contains(ctx.Query.GetBody(), "with recursive") {
-			t.Fatalf("pg body %s", ctx.Query.GetBody())
-		}
-		if typ == db.OracleType && !strings.Contains(strings.ToLower(ctx.Query.GetBody()), "connect by") {
-			t.Fatalf("oracle body %s", ctx.Query.GetBody())
-		}
-		if !strings.Contains(ctx.Query.GetBody(), "ck_parent") || ctx.Query.GetBody() == "select auth body" {
-			t.Fatalf("walk %s", ctx.Query.GetBody())
+		if ctx.Query.GetBody() != "" {
+			t.Fatalf("walk stays in provider, body %q", ctx.Query.GetBody())
 		}
 
 		ctx = newCtx("auth", nil, plugin.UnknownAction, nil)
@@ -217,7 +211,7 @@ func TestBodyAndSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := newCtx("auth", nil, plugin.UnknownAction, nil)
-	if _, err = pl.InitContext(ctx); err != nil || !strings.Contains(ctx.Query.GetBody(), "with recursive") {
+	if _, err = pl.InitContext(ctx); err != nil || ctx.Query.GetBody() != "" {
 		t.Fatalf("miss %q %v", ctx.Query.GetBody(), err)
 	}
 	ctx = newCtx("auth", nil, plugin.UnknownAction, nil)
@@ -237,7 +231,7 @@ func TestBodyAndSnapshot(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		ctx = newCtx("auth", nil, plugin.UnknownAction, nil)
-		if _, err = pl.InitContext(ctx); err != nil || !strings.Contains(strings.ToLower(ctx.Query.GetBody()), "connect by") {
+		if _, err = pl.InitContext(ctx); err != nil || ctx.Query.GetBody() != "" {
 			t.Fatalf("nocache %q %v", ctx.Query.GetBody(), err)
 		}
 	}
@@ -259,7 +253,7 @@ func TestBodyAndSnapshot(t *testing.T) {
 	}
 	n := len(ds.calls)
 	ctx = newCtx("q", nil, plugin.StreamAction, &share.Session{Action: []string{"3"}})
-	if _, err = pl.InitContext(ctx); err != nil || !strings.Contains(ctx.Query.GetBody(), "with recursive") {
+	if _, err = pl.InitContext(ctx); err != nil || ctx.Query.GetBody() != "" {
 		t.Fatalf("kept %q %v", ctx.Query.GetBody(), err)
 	}
 	if len(ds.calls) != n {
