@@ -34,6 +34,10 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin,
 		seconds = 660
 	}
 	copy, _ := param.GetString("defaultIncludeHeader")
+	client := &http.Client{Timeout: time.Duration(seconds) * time.Second}
+	if err := share.ApplyHTTPSAgentParam(client, param); err != nil {
+		return nil, err
+	}
 	return &ProviderPlugin{
 		ProviderPlugin: plugin.NewNullProviderPlugin(name, param),
 		gate:           strings.TrimRight(gate, "/"),
@@ -41,7 +45,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin,
 		extraQ:         strMap(param, "extraParam"),
 		extraH:         strMap(param, "extraHeaderIn"),
 		copyH:          split(copy),
-		http:           &http.Client{Timeout: time.Duration(seconds) * time.Second},
+		http:           client,
 	}, nil
 }
 
@@ -169,7 +173,10 @@ func (p *ProviderPlugin) exec(ctx *plugin.Context, cfg map[string]any, globals m
 	if ms, ok := num(cfg["timeout"]); ok {
 		wait = time.Duration(ms) * time.Millisecond
 	}
-	p.http.Timeout = wait
+	client, err := p.clientFor(cfg, wait)
+	if err != nil {
+		return nil, false, error_gate.AUTH_CALL_REMOTE
+	}
 	var rbody io.Reader
 	if method != http.MethodGet && method != http.MethodHead {
 		if cfg["json"] != nil {
@@ -203,7 +210,7 @@ func (p *ProviderPlugin) exec(ctx *plugin.Context, cfg map[string]any, globals m
 	if cfg["json"] != nil && req.Header.Get("Content-Type") == "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := p.http.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, false, error_gate.AUTH_CALL_REMOTE
 	}
@@ -349,6 +356,42 @@ func split(raw string) []string {
 func num(v any) (float64, bool) {
 	n, ok := v.(float64)
 	return n, ok
+}
+
+// clientFor берёт httpsAgent из разобранного cfg, иначе оставляет настройки провайдера.
+func (p *ProviderPlugin) clientFor(cfg map[string]any, wait time.Duration) (*http.Client, error) {
+	raw := agentText(nil)
+	if cfg != nil {
+		raw = agentText(cfg["httpsAgent"])
+	}
+	if raw == "" {
+		p.http.Timeout = wait
+		return p.http, nil
+	}
+	client := &http.Client{Timeout: wait}
+	if tr, ok := p.http.Transport.(*http.Transport); ok && tr != nil {
+		client.Transport = tr.Clone()
+	}
+	if err := share.ApplyHTTPSAgent(client, raw); err != nil {
+		return nil, err
+	}
+	return client, nil
+}
+
+// agentText приводит httpsAgent вызова к JSON-строке.
+func agentText(v any) string {
+	switch t := v.(type) {
+	case string:
+		return strings.TrimSpace(t)
+	case map[string]any:
+		raw, err := json.Marshal(t)
+		if err != nil {
+			return ""
+		}
+		return string(raw)
+	default:
+		return ""
+	}
 }
 
 func truthy(v any) bool {

@@ -25,6 +25,8 @@
 
 Роли токена сопоставляются с действиями через `mapKeyCloakGrant` и `mapKeyCloakGrantRole`. Поля userinfo — через `mapKeyCloakUserInfo`.
 
+`httpsAgent` — JSON TLS для запросов к realm: `rejectUnauthorized: false` отключает проверку сертификата сервера; `ca`, `cert` и `key` — путь к файлу или сам сертификат либо ключ.
+
 ## Параметры
 
 | Ключ | Тип | По умолчанию | Описание |
@@ -41,6 +43,7 @@
 | `isTokenBearer` | boolean | | Режим bearer-only |
 | `needRefreshToken` | boolean | true | Обновлять токен |
 | `adminPathParam` | string | `jv_keycloak_path_callback` | Параметр admin callback |
+| `httpsAgent` | long_string | | JSON TLS: сертификаты или `rejectUnauthorized: false` |
 | `grantManagerConfig` | nested | | URL, клиент, secret, proxy, certs, publicKey, ignore signature |
 | `grantManagerConfigs` | repeater | | Дополнительные realm |
 | `mapKeyCloakGrant` | repeater | | `role` → `action` |

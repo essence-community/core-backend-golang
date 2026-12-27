@@ -46,6 +46,11 @@ func NewPlugin(name string, param *share.Config) (plugin.DataPlugin, error) {
 			pl.maxRows = n
 		}
 	}
+	client := &http.Client{}
+	if err := share.ApplyHTTPSAgentParam(client, param); err != nil {
+		return nil, err
+	}
+	pl.http = httpPoster{client: client}
 	return pl, nil
 }
 
@@ -243,9 +248,11 @@ func nested(doc map[string]any, a, b string) (string, bool) {
 	return s, ok
 }
 
-type httpPoster struct{}
+type httpPoster struct {
+	client *http.Client
+}
 
-func (httpPoster) Do(method, rawURL string, body []byte) (int, []byte, error) {
+func (p httpPoster) Do(method, rawURL string, body []byte) (int, []byte, error) {
 	var r io.Reader
 	if body != nil {
 		r = bytes.NewReader(body)
@@ -257,7 +264,11 @@ func (httpPoster) Do(method, rawURL string, body []byte) (int, []byte, error) {
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	res, err := http.DefaultClient.Do(req)
+	client := p.client
+	if client == nil {
+		client = http.DefaultClient
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return 0, nil, err
 	}

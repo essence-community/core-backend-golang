@@ -75,7 +75,7 @@
 
 ### Requirement: Внешний вызов
 
-Вызов SHALL идти методом из JSON или `POST`. В URL SHALL добавиться `session`. Заголовок `Cookie` входящего запроса SHALL быть передан. Для метода не `GET` тело SHALL быть `body`, а `Content-Type` — `application/json`. Статус ответа SHALL NOT проверяться. Таймаут SHALL быть `timeout` в миллисекундах, пусто — 660000. `proxy` SHALL быть URL или JSON с `host`, `port` и `auth`. Ошибка сети SHALL вернуть `Ошибка вызова внешнего сервиса`.
+Вызов SHALL идти методом из JSON или `POST`. В URL SHALL добавиться `session`. Заголовок `Cookie` входящего запроса SHALL быть передан. Для метода не `GET` тело SHALL быть `body`, а `Content-Type` — `application/json`. Статус ответа SHALL NOT проверяться. Таймаут SHALL быть `timeout` в миллисекундах, пусто — 660000. `proxy` SHALL быть URL или JSON с `host`, `port` и `auth`. Непустой `httpsAgent` SHALL быть JSON TLS: `rejectUnauthorized` false отключает проверку сертификата сервера, `ca`, `cert` и `key` читаются как путь к файлу или как сам сертификат либо ключ. Ошибка сети SHALL вернуть `Ошибка вызова внешнего сервиса`.
 
 #### Scenario: POST по умолчанию
 
@@ -89,7 +89,7 @@
 
 ### Requirement: Миграция имён
 
-`scripts/node_config_to_application.py` и `scripts/node_config_to_application.js` SHALL переводить `CorePGIntegration` и `CoreOracleIntegration`, а также имена пакетов `core-pg-integration` и `core-oracle-integration`, в плагин `integration`. `connectString`, пул и `queryTimeout` SHALL уйти в именованный `dataSource`. `proxy` и `timeout` SHALL остаться в `parameter`.
+`scripts/node_config_to_application.py` и `scripts/node_config_to_application.js` SHALL переводить `CorePGIntegration` и `CoreOracleIntegration`, а также имена пакетов `core-pg-integration` и `core-oracle-integration`, в плагин `integration`. `connectString`, пул и `queryTimeout` SHALL уйти в именованный `dataSource`. `proxy`, `timeout` и `httpsAgent` SHALL остаться в `parameter`. Если `httpsAgent` задан объектом, скрипт SHALL записать его JSON-строкой и SHALL сохранить `ca`, `cert` и `key` как путь или как сам сертификат.
 
 #### Scenario: Оба провайдера Node
 

@@ -23,4 +23,5 @@ var pluginParams = plugin.ParamsInfo{
 	"queryUsersDepartments": {Name: "Query users departments", Type: plugin.ParamString},
 	"queryGetCrmUrl":        {Name: "Query CRM URL", Type: plugin.ParamString},
 	"queryToken":            {Name: "Query token", Type: plugin.ParamString},
+	"httpsAgent":            {Name: "Настройки https agent", Type: plugin.ParamLongString},
 }

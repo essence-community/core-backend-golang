@@ -17,6 +17,8 @@
 
 Нет токена или URL — строка с `cv_error: "513"`.
 
+`httpsAgent` — JSON TLS для SOAP и HTTP-вызовов: `rejectUnauthorized: false` отключает проверку сертификата сервера; `ca`, `cert` и `key` — путь к файлу или сам сертификат либо ключ.
+
 ## Параметры
 
 | Ключ | Тип | По умолчанию | Описание |
@@ -33,6 +35,7 @@
 | `queryUsersDepartments` | string | | Подразделения |
 | `queryGetCrmUrl` | string | | Имя запроса URL CRM |
 | `queryToken` | string | | SOAP-запрос токена |
+| `httpsAgent` | long_string | | JSON TLS: сертификаты или `rejectUnauthorized: false` |
 
 ## Пример
 

@@ -121,3 +121,59 @@ func TestTransform(t *testing.T) {
 		t.Fatalf("syntax %v", perr)
 	}
 }
+
+func TestHTTPSAgentFromParsedCfg(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"ok":true}]`))
+	}))
+	defer srv.Close()
+
+	pl, err := NewProviderPlugin("rest_transform_proxy", share.NewConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := pl.(*ProviderPlugin)
+	ctx := plugin.NewContext()
+	ctx.Query = db.NewQuery(fmt.Sprintf(`({url: %q})`, srv.URL))
+	if _, perr := p.ProcessSingle(&ctx); perr == nil {
+		t.Fatal("expected tls verify error")
+	}
+
+	for _, body := range []string{
+		fmt.Sprintf(`({url: %q, httpsAgent: {rejectUnauthorized: false}})`, srv.URL),
+		fmt.Sprintf(`({url: %q, httpsAgent: "{\"rejectUnauthorized\":false}"})`, srv.URL),
+	} {
+		ctx.Query = db.NewQuery(body)
+		res, perr := p.ProcessSingle(&ctx)
+		if perr != nil {
+			t.Fatalf("cfg httpsAgent %s: %v", body, perr)
+		}
+		row, _ := (<-res.Result).(map[string]any)
+		if row["ok"] != true {
+			t.Fatalf("row %#v", row)
+		}
+	}
+
+	providerCfg := share.NewConfig()
+	providerCfg.Set("httpsAgent", `{"rejectUnauthorized":false}`)
+	pl, err = NewProviderPlugin("rest_transform_proxy", providerCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = pl.(*ProviderPlugin)
+	ctx.Query = db.NewQuery(fmt.Sprintf(`({url: %q})`, srv.URL))
+	res, perr := p.ProcessSingle(&ctx)
+	if perr != nil {
+		t.Fatalf("provider httpsAgent %v", perr)
+	}
+	row, _ := (<-res.Result).(map[string]any)
+	if row["ok"] != true {
+		t.Fatalf("provider row %#v", row)
+	}
+
+	ctx.Query = db.NewQuery(fmt.Sprintf(`({url: %q, httpsAgent: {rejectUnauthorized: true}})`, srv.URL))
+	if _, perr = p.ProcessSingle(&ctx); perr == nil {
+		t.Fatal("cfg httpsAgent must override provider")
+	}
+}

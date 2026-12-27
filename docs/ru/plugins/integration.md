@@ -15,7 +15,7 @@
 
 Если после `cc_request` ответа-потока нет и задан `cc_response`, выполняется `cc_response` с `cv_url_response`. Шаг без колонки `result` отдаёт поток SQL и обрывает цепочку.
 
-Внешний вызов по умолчанию `POST`, тело из `body`, таймаут `timeout` в миллисекундах. В URL добавляется `session`. Ошибка сети — `Ошибка вызова внешнего сервиса`.
+Внешний вызов по умолчанию `POST`, тело из `body`, таймаут `timeout` в миллисекундах. В URL добавляется `session`. Ошибка сети — `Ошибка вызова внешнего сервиса`. `httpsAgent` — JSON TLS: `rejectUnauthorized: false` отключает проверку сертификата сервера; `ca`, `cert` и `key` — путь к файлу или сам сертификат либо ключ.
 
 ## Параметры
 
@@ -24,6 +24,7 @@
 | `db.dataSource` | string | да | | Имя источника данных |
 | `proxy` | string | нет | | URL прокси или JSON с `host`, `port`, `auth` |
 | `timeout` | integer | нет | 660000 | Таймаут внешнего вызова, миллисекунды |
+| `httpsAgent` | long_string | нет | | JSON TLS: сертификаты или `rejectUnauthorized: false` |
 
 ## Пример
 

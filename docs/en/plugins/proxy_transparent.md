@@ -11,12 +11,15 @@ A JSON response is parsed as a gateway response: `success: false` with `err_code
 
 A URL or call error is `AUTH_CALL_REMOTE`.
 
+`httpsAgent` is TLS JSON: `rejectUnauthorized: false` disables server certificate verification; `ca`, `cert`, and `key` are a file path or the certificate or key itself.
+
 ## Parameters
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `gateUrl` | string | | Target gateway URL |
 | `timeout` | integer | 660 | Timeout in seconds |
+| `httpsAgent` | long_string | | TLS JSON: certificates or `rejectUnauthorized: false` |
 
 ## Example
 

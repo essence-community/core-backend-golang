@@ -98,6 +98,10 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 	}
 	ignore, pub, certs := grantVerify(param, realm)
 	proxy := grantProxy(param)
+	client := &http.Client{Timeout: 30 * time.Second}
+	if err := share.ApplyHTTPSAgentParam(client, param); err != nil {
+		return nil, err
+	}
 	return &ProviderPlugin{
 		AuthProviderPlugin: plugin.NewNullAuthProviderPlugin(name, param),
 		name:               name,
@@ -116,7 +120,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 		grantRoles:         grantRolePairs(param),
 		attrs:              attrPairs(param),
 		duration:           utils.ParseDuration(raw, 60*time.Minute),
-		http:               &http.Client{Timeout: 30 * time.Second},
+		http:               client,
 		now:                time.Now,
 		adminParam:         adminParam,
 		ignoreSig:          ignore,

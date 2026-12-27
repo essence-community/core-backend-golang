@@ -7,7 +7,7 @@ import (
 
 func TestParamsInfo(t *testing.T) {
 	info := Plugin.ParamsInfo()
-	for _, key := range []string{"realmUrl", "clientId", "secret", "redirectUri", "redirectUrl", "idKey", "keyCloakParamName", "isSaveToken", "isEnableRecursiveAuth", "disableRecursiveAuth", "isTokenBearer", "needRefreshToken", "adminPathParam", "grantManagerConfig", "grantManagerConfigs", "mapKeyCloakGrant", "mapKeyCloakGrantRole", "mapKeyCloakUserInfo"} {
+	for _, key := range []string{"realmUrl", "clientId", "secret", "redirectUri", "redirectUrl", "idKey", "keyCloakParamName", "isSaveToken", "isEnableRecursiveAuth", "disableRecursiveAuth", "isTokenBearer", "needRefreshToken", "adminPathParam", "httpsAgent", "grantManagerConfig", "grantManagerConfigs", "mapKeyCloakGrant", "mapKeyCloakGrantRole", "mapKeyCloakUserInfo"} {
 		item, ok := info[key]
 		if !ok {
 			t.Fatalf("нет ключа %s", key)
@@ -16,7 +16,7 @@ func TestParamsInfo(t *testing.T) {
 			t.Fatalf("пустое описание %s", key)
 		}
 	}
-	if len(info) != 18 {
+	if len(info) != 19 {
 		t.Fatalf("ключей %d", len(info))
 	}
 

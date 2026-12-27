@@ -18,6 +18,8 @@ Single:
 
 Unlike `uspo_integration`, there is no `queryNotification` and the receiver contract differs (`/execute`, fields `ck_format`, `cct_parameter`).
 
+`httpsAgent` is TLS JSON for report server calls: `rejectUnauthorized: false` disables server certificate verification; `ca`, `cert`, and `key` are a file path or the certificate or key itself.
+
 ## Parameters
 
 | Key | Type | Default | Description |
@@ -27,6 +29,7 @@ Unlike `uspo_integration`, there is no `queryNotification` and the receiver cont
 | `callBackUrl` | string | | Gateway callback URL |
 | `exportUrl` | string | | Excel export report id |
 | `maxExcelRows` | integer | 50000 | Excel row limit |
+| `httpsAgent` | long_string | | TLS JSON: certificates or `rejectUnauthorized: false` |
 
 ## Example
 

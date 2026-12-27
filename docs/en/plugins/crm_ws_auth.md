@@ -17,6 +17,8 @@ Besides auth, these queries are handled:
 
 Missing token or URL returns a row with `cv_error: "513"`.
 
+`httpsAgent` is TLS JSON for SOAP and HTTP calls: `rejectUnauthorized: false` disables server certificate verification; `ca`, `cert`, and `key` are a file path or the certificate or key itself.
+
 ## Parameters
 
 | Key | Type | Default | Description |
@@ -33,6 +35,7 @@ Missing token or URL returns a row with `cv_error: "513"`.
 | `queryUsersDepartments` | string | | Departments |
 | `queryGetCrmUrl` | string | | CRM URL query name |
 | `queryToken` | string | | SOAP token query |
+| `httpsAgent` | long_string | | TLS JSON: certificates or `rejectUnauthorized: false` |
 
 ## Example
 

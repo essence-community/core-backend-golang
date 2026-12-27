@@ -9,7 +9,7 @@ Default method is GET. `Content-Type`, `Cookie`, and headers listed in `includeH
 
 Response 403 is `REQUIRED_AUTH`. A JSON array is returned as rows; an object with `statusCode` and `error` becomes an error. XML and `text/*` are placed in `response_data`. Anything else is a raw response.
 
-`proxy` is a URL or JSON with a `url` field. If `httpsAgent` contains `"rejectUnauthorized":false`, TLS verification is disabled.
+`proxy` is a URL or JSON with a `url` field. `httpsAgent` is JSON: `rejectUnauthorized: false` disables server certificate verification; `ca`, `cert`, and `key` are a file path or the certificate or key itself; `passphrase` decrypts the key.
 
 ## Parameters
 
@@ -21,7 +21,7 @@ Response 403 is `REQUIRED_AUTH`. A JSON array is returned as rows; an object wit
 | `includeHeaderOut` | string | | Response headers copied into the gateway response |
 | `excludeHeaderOut` | string | | Response headers skipped on a raw response |
 | `proxy` | string | | HTTP proxy |
-| `httpsAgent` | long_string | | HTTPS agent JSON |
+| `httpsAgent` | long_string | | TLS JSON: certificates or `rejectUnauthorized: false` |
 
 ## Example
 

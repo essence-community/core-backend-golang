@@ -674,6 +674,14 @@ function convertRestTransform(params) {
   return next;
 }
 
+function convertHttpsAgent(params) {
+  if (!Object.prototype.hasOwnProperty.call(params, "httpsAgent")) return params;
+  if (params.httpsAgent && typeof params.httpsAgent === "object" && !Array.isArray(params.httpsAgent)) {
+    return {...params, httpsAgent: JSON.stringify(params.httpsAgent)};
+  }
+  return params;
+}
+
 function convertRedis(params) {
   if (params.url || !params.host) return params;
   return {...params, url: `redis://${params.host}:${params.port || 6379}`};
@@ -727,6 +735,7 @@ function convertParameter(raw, pluginName, rawPlugin, sources) {
   if (pluginName === "keycloak_auth") params = convertUserInfoMap(params);
   if (pluginName === "rest_transform_proxy") params = convertRestTransform(params);
   if (pluginName === "redis") params = convertRedis(params);
+  params = convertHttpsAgent(params);
   if (rawPlugin && TOKEN_BEARER_PLUGINS.has(String(rawPlugin).toLowerCase())) {
     params.isTokenBearer = true;
   }

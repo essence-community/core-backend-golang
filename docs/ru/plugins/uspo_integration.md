@@ -16,6 +16,8 @@ Single с `service.cv_action`:
 
 Пустой `ck_d_format` при вставке возвращает ошибку `900` без исключения. Для `csv` в параметры кладётся `REPORT_LOCALE=en_EN`.
 
+`httpsAgent` — JSON TLS для вызовов сервера отчётов: `rejectUnauthorized: false` отключает проверку сертификата сервера; `ca`, `cert` и `key` — путь к файлу или сам сертификат либо ключ.
+
 ## Параметры
 
 | Ключ | Тип | По умолчанию | Описание |
@@ -26,6 +28,7 @@ Single с `service.cv_action`:
 | `callBackUrl` | string | | URL callback шлюза |
 | `exportUrl` | string | | Идентификатор отчёта выгрузки Excel |
 | `maxExcelRows` | integer | 50000 | Лимит строк Excel |
+| `httpsAgent` | long_string | | JSON TLS: сертификаты или `rejectUnauthorized: false` |
 
 ## Пример
 

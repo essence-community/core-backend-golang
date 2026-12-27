@@ -11,6 +11,7 @@ func init() {
 }
 
 var pluginParams = plugin.ParamsInfo{
-	"gateUrl": {Name: "URL шлюза", Type: plugin.ParamString},
-	"timeout": {Name: "Таймаут", Type: plugin.ParamInteger, Default: 660},
+	"gateUrl":    {Name: "URL шлюза", Type: plugin.ParamString},
+	"timeout":    {Name: "Таймаут", Type: plugin.ParamInteger, Default: 660},
+	"httpsAgent": {Name: "Настройки https agent", Type: plugin.ParamLongString},
 }

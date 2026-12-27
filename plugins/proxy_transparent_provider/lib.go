@@ -31,11 +31,15 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin,
 	if !ok || seconds == 0 {
 		seconds = 660
 	}
+	client := &http.Client{Timeout: time.Duration(seconds) * time.Second}
+	if err := share.ApplyHTTPSAgentParam(client, param); err != nil {
+		return nil, err
+	}
 	return &ProviderPlugin{
 		ProviderPlugin: plugin.NewNullProviderPlugin(name, param),
 		gate:           gate,
 		timeout:        time.Duration(seconds) * time.Second,
-		http:           &http.Client{Timeout: time.Duration(seconds) * time.Second},
+		http:           client,
 	}, nil
 }
 

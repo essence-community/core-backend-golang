@@ -17,4 +17,5 @@ var pluginParams = plugin.ParamsInfo{
 	"callBackUrl":       {Name: "Callback URL", Type: plugin.ParamString},
 	"exportUrl":         {Name: "Export URL", Type: plugin.ParamString},
 	"maxExcelRows":      {Name: "Max excel rows", Type: plugin.ParamInteger, Default: 50000},
+	"httpsAgent":        {Name: "Настройки https agent", Type: plugin.ParamLongString},
 }

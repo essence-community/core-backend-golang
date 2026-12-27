@@ -15,7 +15,7 @@ Steps then go from the current interface to its parents. A step runs `cc_request
 
 If `cc_request` did not produce a stream answer and `cc_response` is set, `cc_response` runs with `cv_url_response`. A step without a `result` column returns the SQL stream and stops the chain.
 
-The external call defaults to `POST`, body from `body`, timeout `timeout` in milliseconds. `session` is added to the URL. A network error returns `Ошибка вызова внешнего сервиса`.
+The external call defaults to `POST`, body from `body`, timeout `timeout` in milliseconds. `session` is added to the URL. A network error returns `Ошибка вызова внешнего сервиса`. `httpsAgent` is TLS JSON: `rejectUnauthorized: false` disables server certificate verification; `ca`, `cert`, and `key` are a file path or the certificate or key itself.
 
 ## Parameters
 
@@ -24,6 +24,7 @@ The external call defaults to `POST`, body from `body`, timeout `timeout` in mil
 | `db.dataSource` | string | yes | | Data source name |
 | `proxy` | string | no | | Proxy URL or JSON with `host`, `port`, `auth` |
 | `timeout` | integer | no | 660000 | External call timeout, milliseconds |
+| `httpsAgent` | long_string | no | | TLS JSON: certificates or `rejectUnauthorized: false` |
 
 ## Example
 

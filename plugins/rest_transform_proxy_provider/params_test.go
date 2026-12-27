@@ -6,7 +6,7 @@ import (
 
 func TestParamsInfo(t *testing.T) {
 	info := Plugin.ParamsInfo()
-	for _, key := range []string{"defaultGateUrl", "timeout", "defaultIncludeHeader", "extraParam", "extraHeaderIn"} {
+	for _, key := range []string{"defaultGateUrl", "timeout", "defaultIncludeHeader", "extraParam", "extraHeaderIn", "httpsAgent"} {
 		item, ok := info[key]
 		if !ok {
 			t.Fatalf("нет ключа %s", key)
@@ -15,7 +15,7 @@ func TestParamsInfo(t *testing.T) {
 			t.Fatalf("пустое описание %s", key)
 		}
 	}
-	if len(info) != 5 {
+	if len(info) != 6 {
 		t.Fatalf("ключей %d", len(info))
 	}
 }

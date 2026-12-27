@@ -24,6 +24,7 @@ var pluginParams = plugin.ParamsInfo{
 	"isTokenBearer":         {Name: "Token bearer", Type: plugin.ParamBoolean},
 	"needRefreshToken":      {Name: "Need refresh token", Type: plugin.ParamBoolean, Default: true},
 	"adminPathParam":        {Name: "Admin path parameter", Type: plugin.ParamString, Default: "jv_keycloak_path_callback"},
+	"httpsAgent":            {Name: "Настройки https agent", Type: plugin.ParamLongString},
 	"grantManagerConfig": {
 		Name: "manager",
 		Type: plugin.ParamFormNested,

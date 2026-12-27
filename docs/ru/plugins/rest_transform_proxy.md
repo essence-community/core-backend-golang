@@ -21,8 +21,11 @@ REST-прокси с преобразованием JS-выражением (`sh
 | `breakExecute`, `breakExecuteAsync` | Оборвать до вызова |
 | `breakResult`, `breakResultAsync` | Оборвать после ответа |
 | `proxyResult` | Отдать сырой ответ клиенту |
+| `httpsAgent` | JSON или объект TLS этого вызова; перекрывает параметр провайдера |
 
 В выражении доступны входные параметры и `callRequest(cfg, name)` — вложенный вызов; при том же `name` повторно возвращается сохранённый ответ. После ответа в глобальных: `rows`, `jt_result`, `jt_response_status`, `jt_response_headers`.
+
+Если в объекте вызова после разбора есть `httpsAgent`, используется он. Иначе берётся `httpsAgent` из настроек провайдера. `rejectUnauthorized: false` отключает проверку сертификата сервера. `ca`, `cert` и `key` — путь к файлу или сам сертификат либо ключ.
 
 ## Параметры
 
@@ -33,6 +36,7 @@ REST-прокси с преобразованием JS-выражением (`sh
 | `defaultIncludeHeader` | string | | Заголовки входящего запроса через запятую |
 | `extraParam` | long_string | | JSON query-параметров |
 | `extraHeaderIn` | long_string | | JSON дополнительных заголовков |
+| `httpsAgent` | long_string | | JSON TLS: сертификаты или `rejectUnauthorized: false` |
 
 ## Пример
 

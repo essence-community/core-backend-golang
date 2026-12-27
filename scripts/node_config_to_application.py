@@ -698,6 +698,17 @@ def convert_rest_transform(params: dict[str, Any]) -> dict[str, Any]:
     return params
 
 
+def convert_https_agent(params: dict[str, Any]) -> dict[str, Any]:
+    """httpsAgent остаётся JSON-строкой: ca, cert и key — путь или сам сертификат."""
+    if "httpsAgent" not in params:
+        return params
+    raw = params["httpsAgent"]
+    if isinstance(raw, dict):
+        params = dict(params)
+        params["httpsAgent"] = json.dumps(raw, ensure_ascii=False)
+    return params
+
+
 def convert_redis(params: dict[str, Any]) -> dict[str, Any]:
     if params.get("url") or not params.get("host"):
         return params
@@ -763,6 +774,7 @@ def convert_parameter(
         params = convert_rest_transform(params)
     if plugin_name == "redis":
         params = convert_redis(params)
+    params = convert_https_agent(params)
     if str(raw_plugin).lower() in TOKEN_BEARER_PLUGINS:
         params["isTokenBearer"] = True
     if plugin_name in DURATION_PLUGINS and "sessionDuration" in params:

@@ -46,6 +46,10 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 	}
 	audit, _ := param.GetString("audit")
 	system, _ := param.GetString("system")
+	client := &http.Client{Timeout: 30 * time.Second}
+	if err := share.ApplyHTTPSAgentParam(client, param); err != nil {
+		return nil, err
+	}
 	p := &ProviderPlugin{
 		AuthProviderPlugin: plugin.NewNullAuthProviderPlugin(name, param),
 		name:               name,
@@ -61,7 +65,7 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.AuthProviderPlu
 		audit:              audit,
 		system:             system,
 		duration:           time.Duration(minutes) * time.Minute,
-		http:               &http.Client{Timeout: 30 * time.Second},
+		http:               client,
 	}
 	p.call = func(query string, params map[string]any) ([]map[string]any, error) {
 		return soapCall(p.http, p.wsdl, query, params)

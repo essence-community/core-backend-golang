@@ -19,6 +19,7 @@ var pluginParams = plugin.ParamsInfo{
 			"dataSource": {Name: "Имя источника данных", Type: plugin.ParamString, Required: true},
 		},
 	},
-	"proxy":   {Name: "Прокси сервер", Type: plugin.ParamString},
-	"timeout": {Name: "Время ожидания внешнего сервиса", Type: plugin.ParamInteger, Description: "Миллисекунды, пусто — 660000"},
+	"proxy":      {Name: "Прокси сервер", Type: plugin.ParamString},
+	"timeout":    {Name: "Время ожидания внешнего сервиса", Type: plugin.ParamInteger, Description: "Миллисекунды, пусто — 660000"},
+	"httpsAgent": {Name: "Настройки https agent", Type: plugin.ParamLongString},
 }

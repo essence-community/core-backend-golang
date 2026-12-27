@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -51,8 +50,8 @@ func NewProviderPlugin(name string, param *share.Config) (plugin.ProviderPlugin,
 			client.Transport.(*http.Transport).Proxy = http.ProxyURL(pu)
 		}
 	}
-	if raw, ok := param.GetString("httpsAgent"); ok && strings.Contains(raw, `"rejectUnauthorized":false`) {
-		client.Transport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	if err := share.ApplyHTTPSAgentParam(client, param); err != nil {
+		return nil, err
 	}
 	return &ProviderPlugin{
 		ProviderPlugin: plugin.NewNullProviderPlugin(name, param),

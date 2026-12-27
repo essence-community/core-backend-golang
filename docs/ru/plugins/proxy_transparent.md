@@ -11,12 +11,15 @@ JSON-ответ разбирается как ответ шлюза: при `suc
 
 Ошибка URL или вызова — `AUTH_CALL_REMOTE`.
 
+`httpsAgent` — JSON TLS: `rejectUnauthorized: false` отключает проверку сертификата сервера; `ca`, `cert` и `key` — путь к файлу или сам сертификат либо ключ.
+
 ## Параметры
 
 | Ключ | Тип | По умолчанию | Описание |
 | --- | --- | --- | --- |
 | `gateUrl` | string | | URL целевого шлюза |
 | `timeout` | integer | 660 | Таймаут в секундах |
+| `httpsAgent` | long_string | | JSON TLS: сертификаты или `rejectUnauthorized: false` |
 
 ## Пример
 

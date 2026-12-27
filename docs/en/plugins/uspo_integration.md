@@ -16,6 +16,8 @@ Single with `service.cv_action`:
 
 Empty `ck_d_format` on insert returns error `900` without throwing. For `csv`, `REPORT_LOCALE=en_EN` is added to parameters.
 
+`httpsAgent` is TLS JSON for report server calls: `rejectUnauthorized: false` disables server certificate verification; `ca`, `cert`, and `key` are a file path or the certificate or key itself.
+
 ## Parameters
 
 | Key | Type | Default | Description |
@@ -26,6 +28,7 @@ Empty `ck_d_format` on insert returns error `900` without throwing. For `csv`, `
 | `callBackUrl` | string | | Gateway callback URL |
 | `exportUrl` | string | | Excel export report id |
 | `maxExcelRows` | integer | 50000 | Excel row limit |
+| `httpsAgent` | long_string | | TLS JSON: certificates or `rejectUnauthorized: false` |
 
 ## Example
 

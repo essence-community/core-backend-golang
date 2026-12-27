@@ -16,4 +16,5 @@ var pluginParams = plugin.ParamsInfo{
 	"defaultIncludeHeader": {Name: "Копировать заголовки", Type: plugin.ParamString},
 	"extraParam":           {Name: "Доп. параметры", Type: plugin.ParamLongString},
 	"extraHeaderIn":        {Name: "Доп. заголовки", Type: plugin.ParamLongString},
+	"httpsAgent":           {Name: "Настройки https agent", Type: plugin.ParamLongString},
 }

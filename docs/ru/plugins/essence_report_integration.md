@@ -18,6 +18,8 @@ Single:
 
 В отличие от `uspo_integration` нет `queryNotification` и другой контракт receiver (`/execute`, поля `ck_format`, `cct_parameter`).
 
+`httpsAgent` — JSON TLS для вызовов сервера отчётов: `rejectUnauthorized: false` отключает проверку сертификата сервера; `ca`, `cert` и `key` — путь к файлу или сам сертификат либо ключ.
+
 ## Параметры
 
 | Ключ | Тип | По умолчанию | Описание |
@@ -27,6 +29,7 @@ Single:
 | `callBackUrl` | string | | URL callback шлюза |
 | `exportUrl` | string | | Идентификатор отчёта выгрузки Excel |
 | `maxExcelRows` | integer | 50000 | Лимит строк Excel |
+| `httpsAgent` | long_string | | JSON TLS: сертификаты или `rejectUnauthorized: false` |
 
 ## Пример
 

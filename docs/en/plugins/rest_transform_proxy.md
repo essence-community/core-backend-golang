@@ -21,8 +21,11 @@ Call object fields:
 | `breakExecute`, `breakExecuteAsync` | Stop before the call |
 | `breakResult`, `breakResultAsync` | Stop after the response |
 | `proxyResult` | Return the raw response to the client |
+| `httpsAgent` | TLS JSON or object for this call; overrides the provider parameter |
 
 The expression can use input parameters and `callRequest(cfg, name)` — a nested call; the same `name` returns the cached response. After the response, globals include `rows`, `jt_result`, `jt_response_status`, `jt_response_headers`.
+
+If the call object has `httpsAgent` after parsing, that value is used. Otherwise the provider `httpsAgent` setting is used. `rejectUnauthorized: false` disables server certificate verification. `ca`, `cert`, and `key` are a file path or the certificate or key itself.
 
 ## Parameters
 
@@ -33,6 +36,7 @@ The expression can use input parameters and `callRequest(cfg, name)` — a neste
 | `defaultIncludeHeader` | string | | Incoming request headers, comma-separated |
 | `extraParam` | long_string | | JSON query parameters |
 | `extraHeaderIn` | long_string | | JSON extra headers |
+| `httpsAgent` | long_string | | TLS JSON: certificates or `rejectUnauthorized: false` |
 
 ## Example
 

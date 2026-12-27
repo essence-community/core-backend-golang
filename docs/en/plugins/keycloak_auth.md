@@ -25,6 +25,8 @@ With `isTokenBearer`:
 
 Token roles map to actions through `mapKeyCloakGrant` and `mapKeyCloakGrantRole`. Userinfo fields map through `mapKeyCloakUserInfo`.
 
+`httpsAgent` is TLS JSON for realm requests: `rejectUnauthorized: false` disables server certificate verification; `ca`, `cert`, and `key` are a file path or the certificate or key itself.
+
 ## Parameters
 
 | Key | Type | Default | Description |
@@ -41,6 +43,7 @@ Token roles map to actions through `mapKeyCloakGrant` and `mapKeyCloakGrantRole`
 | `isTokenBearer` | boolean | | Bearer-only mode |
 | `needRefreshToken` | boolean | true | Refresh the token |
 | `adminPathParam` | string | `jv_keycloak_path_callback` | Admin callback parameter |
+| `httpsAgent` | long_string | | TLS JSON: certificates or `rejectUnauthorized: false` |
 | `grantManagerConfig` | nested | | URL, client, secret, proxy, certs, publicKey, ignore signature |
 | `grantManagerConfigs` | repeater | | Extra realms |
 | `mapKeyCloakGrant` | repeater | | `role` → `action` |

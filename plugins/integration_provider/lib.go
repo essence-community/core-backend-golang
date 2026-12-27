@@ -134,6 +134,9 @@ func newProvider(name string, param *share.Config, ds db.DataSource) (plugin.Pro
 			client.Transport.(*http.Transport).Proxy = http.ProxyURL(proxyURL)
 		}
 	}
+	if err := share.ApplyHTTPSAgentParam(client, param); err != nil {
+		return nil, err
+	}
 	return &ProviderPlugin{
 		ProviderPlugin: plugin.NewNullProviderPlugin(name, param),
 		name:           name,
