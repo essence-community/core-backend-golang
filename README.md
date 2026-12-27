@@ -22,7 +22,7 @@ core-backend-go/
 ├── plugins/               # модули плагинов, каждый со своим go.mod
 ├── example/application.yaml
 ├── assets/js/             # package.json библиотек для share/script
-├── scripts/               # перевод конфигов Node.js и упаковка JS-библиотек
+├── scripts/               # node_config_to_application.py / .js и pack_js.sh
 ├── Dockerfile
 ├── Makefile
 └── go.work
@@ -83,11 +83,11 @@ docker run --rm -p 8080:8080 \
 
 Строковое значение может содержать макрос синтаксиса [`text/template`](https://pkg.go.dev/text/template): `"{{ .server.port }}"`. Данные шаблона — дерево конфига, поэтому поле читается с точкой. Подстановка выполняется при чтении значения. Макрос можно вставить в середину строки: `"http://127.0.0.1:{{ .server.port }}"`. Если ключ сам является макросом, подстановка повторяется. Нет ключа — остаётся исходная строка. После загрузки переменных окружения доступен `global.env`: `"{{ .global.env.HOME }}"`.
 
-Старые конфиги Node.js (`t_context`, `t_providers`, `t_plugins`, `t_events`, `t_schedulers`, `t_servers`, плюс TOML/JSON) переводятся скриптами. Одинаковые подключения БД сводятся в один datasource. `CoreAuthPG` и `CoreAuthOracle` становятся `core_auth`, `TokenBearerAuth` — `keycloak_auth` с `isTokenBearer`, `AuthCrmWs` — `crm_ws_auth`, `PqAddedDefaultPaginationAndFilter` — `default_pagination`.
+Старые конфиги Node.js переводят `scripts/node_config_to_application.py` и `scripts/node_config_to_application.js`. Аргумент — каталог с файлами `t_context`, `t_providers`, `t_plugins`, `t_events`, `t_schedulers` и `t_servers` в YAML, TOML или JSON. Если есть `logger.json`, уровень берётся из `loggers.root.level`, иначе `INFO`. Одинаковые подключения БД сводятся в один datasource. `CoreAuthPG` и `CoreAuthOracle` становятся `core_auth`, `TokenBearerAuth` — `keycloak_auth` с `isTokenBearer`, `AuthCrmWs` — `crm_ws_auth`, `PqAddedDefaultPaginationAndFilter` — `default_pagination`. Записи `t_query` пропускаются. Без `-o` результат пишется в stdout.
 
 ```bash
-python3 scripts/node_config_to_application.py /path/to/config -o application.yaml
-node scripts/node_config_to_application.js /path/to/config -o application.yaml
+python3 scripts/node_config_to_application.py /path/to/node-config -o application.yaml
+node scripts/node_config_to_application.js /path/to/node-config -o application.yaml
 ```
 
 Python: PyYAML, для TOML ещё `tomli`. Node.js: `js-yaml`.

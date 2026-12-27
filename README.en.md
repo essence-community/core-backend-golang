@@ -22,7 +22,7 @@ core-backend-go/
 ├── plugins/               # plugin modules, each with its own go.mod
 ├── example/application.yaml
 ├── assets/js/             # package.json for share/script libraries
-├── scripts/               # Node.js config conversion and JS library packing
+├── scripts/               # node_config_to_application.py / .js and pack_js.sh
 ├── Dockerfile
 ├── Makefile
 └── go.work
@@ -83,11 +83,11 @@ Working example: `example/application.yaml`. Plugin keys have no `cv`/`cn`/`cl` 
 
 A string value may contain a macro in [`text/template`](https://pkg.go.dev/text/template) syntax: `"{{ .server.port }}"`. The template data is the config tree, so a field is read with a leading dot. Substitution happens when the value is read. A macro may sit inside a string: `"http://127.0.0.1:{{ .server.port }}"`. If the referenced key is itself a macro, substitution repeats. A missing key leaves the original string. After environment variables are loaded, `global.env` is available: `"{{ .global.env.HOME }}"`.
 
-Legacy Node.js configs (`t_context`, `t_providers`, `t_plugins`, `t_events`, `t_schedulers`, `t_servers`, plus TOML/JSON) are converted by scripts. Identical DB connections are merged into a single datasource. `CoreAuthPG` and `CoreAuthOracle` become `core_auth`, `TokenBearerAuth` becomes `keycloak_auth` with `isTokenBearer`, `AuthCrmWs` becomes `crm_ws_auth`, `PqAddedDefaultPaginationAndFilter` becomes `default_pagination`.
+Legacy Node.js configs are converted by `scripts/node_config_to_application.py` and `scripts/node_config_to_application.js`. The argument is a directory of `t_context`, `t_providers`, `t_plugins`, `t_events`, `t_schedulers`, and `t_servers` files in YAML, TOML, or JSON. If `logger.json` is present, the level is read from `loggers.root.level`; otherwise it is `INFO`. Identical DB connections are merged into one datasource. `CoreAuthPG` and `CoreAuthOracle` become `core_auth`, `TokenBearerAuth` becomes `keycloak_auth` with `isTokenBearer`, `AuthCrmWs` becomes `crm_ws_auth`, and `PqAddedDefaultPaginationAndFilter` becomes `default_pagination`. `t_query` records are skipped. Without `-o`, the result is written to stdout.
 
 ```bash
-python3 scripts/node_config_to_application.py /path/to/config -o application.yaml
-node scripts/node_config_to_application.js /path/to/config -o application.yaml
+python3 scripts/node_config_to_application.py /path/to/node-config -o application.yaml
+node scripts/node_config_to_application.js /path/to/node-config -o application.yaml
 ```
 
 Python: PyYAML, plus `tomli` for TOML. Node.js: `js-yaml`.
