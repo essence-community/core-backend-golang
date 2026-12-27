@@ -81,6 +81,8 @@ Image `ungate:latest`: binary `/usr/local/bin/ungate`, plugins `/usr/local/bin/p
 
 Working example: `example/application.yaml`. Plugin keys have no `cv`/`cn`/`cl` prefixes. Database sources are the `dataSource` list; see [`docs/en/datasource.md`](docs/en/datasource.md).
 
+A string value may contain a macro in [`text/template`](https://pkg.go.dev/text/template) syntax: `"{{ .server.port }}"`. The template data is the config tree, so a field is read with a leading dot. Substitution happens when the value is read. A macro may sit inside a string: `"http://127.0.0.1:{{ .server.port }}"`. If the referenced key is itself a macro, substitution repeats. A missing key leaves the original string. After environment variables are loaded, `global.env` is available: `"{{ .global.env.HOME }}"`.
+
 Legacy Node.js configs (`t_context`, `t_providers`, `t_plugins`, `t_events`, `t_schedulers`, `t_servers`, plus TOML/JSON) are converted by scripts. Identical DB connections are merged into a single datasource. `CoreAuthPG` and `CoreAuthOracle` become `core_auth`, `TokenBearerAuth` becomes `keycloak_auth` with `isTokenBearer`, `AuthCrmWs` becomes `crm_ws_auth`, `PqAddedDefaultPaginationAndFilter` becomes `default_pagination`.
 
 ```bash

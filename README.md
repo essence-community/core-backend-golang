@@ -81,6 +81,8 @@ docker run --rm -p 8080:8080 \
 
 Рабочий пример: `example/application.yaml`. Ключи плагина без префиксов `cv`/`cn`/`cl`. Источники БД — список `dataSource`, описание: [`docs/ru/datasource.md`](docs/ru/datasource.md).
 
+Строковое значение может содержать макрос синтаксиса [`text/template`](https://pkg.go.dev/text/template): `"{{ .server.port }}"`. Данные шаблона — дерево конфига, поэтому поле читается с точкой. Подстановка выполняется при чтении значения. Макрос можно вставить в середину строки: `"http://127.0.0.1:{{ .server.port }}"`. Если ключ сам является макросом, подстановка повторяется. Нет ключа — остаётся исходная строка. После загрузки переменных окружения доступен `global.env`: `"{{ .global.env.HOME }}"`.
+
 Старые конфиги Node.js (`t_context`, `t_providers`, `t_plugins`, `t_events`, `t_schedulers`, `t_servers`, плюс TOML/JSON) переводятся скриптами. Одинаковые подключения БД сводятся в один datasource. `CoreAuthPG` и `CoreAuthOracle` становятся `core_auth`, `TokenBearerAuth` — `keycloak_auth` с `isTokenBearer`, `AuthCrmWs` — `crm_ws_auth`, `PqAddedDefaultPaginationAndFilter` — `default_pagination`.
 
 ```bash

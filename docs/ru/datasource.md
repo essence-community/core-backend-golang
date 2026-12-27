@@ -2,7 +2,7 @@
 
 Источники объявляются в корне конфига списком `dataSource`. Плагины ссылаются на имя: `parameter.db.dataSource`, `sessionStore.db.dataSource` или `shedlock.db.dataSource`.
 
-Источник создаётся при первом обращении и кэшируется по имени. Запись с `disable: true` пропускается. Неизвестное имя — ошибка `Not found data source`. Поддерживаются Postgres и Oracle.
+Источник создаётся при первом обращении и кэшируется по имени. Запись с `disable: true` пропускается. Неизвестное имя — ошибка `Not found data source`. Поддерживаются Postgres и Oracle. Строковые поля источника могут содержать макрос конфига синтаксиса [`text/template`](https://pkg.go.dev/text/template), например `"{{ .server.port }}"`.
 
 Рабочий пример: `example/application.yaml`.
 

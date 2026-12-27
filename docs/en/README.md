@@ -10,6 +10,8 @@ Postgres and Oracle sources: [`datasource.md`](datasource.md). Plugins refer to 
 
 Class parameters live in `parameter`. Keys have no `cv`/`cn`/`cl` prefixes.
 
+A string field of a record or parameter may contain a config macro in [`text/template`](https://pkg.go.dev/text/template) syntax: `"{{ .server.port }}"`. The template data is the config tree, so a field is read with a leading dot. Substitution happens when the value is read. A macro may sit inside a string. A missing key leaves the original string. After environment variables are loaded, `global.env` is available: `"{{ .global.env.HOME }}"`.
+
 | Field | Used by | Purpose |
 | --- | --- | --- |
 | `name` | all | Instance name in config |

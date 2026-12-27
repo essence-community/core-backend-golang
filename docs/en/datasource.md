@@ -2,7 +2,7 @@
 
 Data sources are declared in the config root as a `dataSource` list. Plugins refer to a name: `parameter.db.dataSource`, `sessionStore.db.dataSource`, or `shedlock.db.dataSource`.
 
-A source is created on first use and cached by name. A record with `disable: true` is skipped. An unknown name is error `Not found data source`. Postgres and Oracle are supported.
+A source is created on first use and cached by name. A record with `disable: true` is skipped. An unknown name is error `Not found data source`. Postgres and Oracle are supported. String fields of a source may contain a config macro in [`text/template`](https://pkg.go.dev/text/template) syntax, for example `"{{ .server.port }}"`.
 
 Working example: `example/application.yaml`.
 
